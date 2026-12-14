@@ -6,6 +6,11 @@ homepage: harcapp.web.app
 environment:
   sdk: ^3.7.2
 
+dependency_overrides:
+  # rss_dart (latest 1.0.14, via harcapp_core) still declares xml ^6.5.0, but
+  # works with xml 7; needed for pdf >=3.13 (and thus archive/image latest).
+  xml: ^7.0.1
+
 dependencies:
   flutter:
     sdk: flutter

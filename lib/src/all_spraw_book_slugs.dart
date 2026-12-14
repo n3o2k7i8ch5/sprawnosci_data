@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:harcapp_core/values/org.dart';
 import 'package:flutter_material_design_icons/flutter_material_design_icons.dart';
 
-import 'models.dart';
 
 enum SprawBookSlug {
   zhpZuchSim2022,
@@ -53,7 +52,6 @@ enum SprawBookSlug {
     }
   }
 
-  static SprawBookSlug fromSprawBook(SprawBook sprawBook) => fromName(sprawBook.slug)!;
 
   OrgColors get colors{
     switch(this){

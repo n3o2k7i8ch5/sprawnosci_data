@@ -7,7 +7,7 @@ part of 'models.dart';
 // **************************************************************************
 
 // coverage:ignore-file
-// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types, experimental_member_use
 
 extension GetSprawBookCollection on Isar {
   IsarCollection<SprawBook> get sprawBooks => this.collection();
@@ -63,7 +63,7 @@ const SprawBookSchema = CollectionSchema(
   getId: _sprawBookGetId,
   getLinks: _sprawBookGetLinks,
   attach: _sprawBookAttach,
-  version: '3.3.2',
+  version: '3.4.1',
 );
 
 int _sprawBookEstimateSize(
@@ -1219,7 +1219,7 @@ extension SprawBookQueryProperty
 }
 
 // coverage:ignore-file
-// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types, experimental_member_use
 
 extension GetSprawGroupCollection on Isar {
   IsarCollection<SprawGroup> get sprawGroups => this.collection();
@@ -1302,7 +1302,7 @@ const SprawGroupSchema = CollectionSchema(
   getId: _sprawGroupGetId,
   getLinks: _sprawGroupGetLinks,
   attach: _sprawGroupAttach,
-  version: '3.3.2',
+  version: '3.4.1',
 );
 
 int _sprawGroupEstimateSize(
@@ -2757,7 +2757,7 @@ extension SprawGroupQueryProperty
 }
 
 // coverage:ignore-file
-// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types, experimental_member_use
 
 extension GetSprawFamilyCollection on Isar {
   IsarCollection<SprawFamily> get sprawFamilys => this.collection();
@@ -2855,7 +2855,7 @@ const SprawFamilySchema = CollectionSchema(
   getId: _sprawFamilyGetId,
   getLinks: _sprawFamilyGetLinks,
   attach: _sprawFamilyAttach,
-  version: '3.3.2',
+  version: '3.4.1',
 );
 
 int _sprawFamilyEstimateSize(
@@ -4964,7 +4964,7 @@ extension SprawFamilyQueryProperty
 }
 
 // coverage:ignore-file
-// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types, experimental_member_use
 
 extension GetSprawCollection on Isar {
   IsarCollection<Spraw> get spraws => this.collection();
@@ -5106,7 +5106,7 @@ const SprawSchema = CollectionSchema(
   getId: _sprawGetId,
   getLinks: _sprawGetLinks,
   attach: _sprawAttach,
-  version: '3.3.2',
+  version: '3.4.1',
 );
 
 int _sprawEstimateSize(
@@ -7928,7 +7928,7 @@ extension SprawQueryProperty on QueryBuilder<Spraw, Spraw, QQueryProperty> {
 }
 
 // coverage:ignore-file
-// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types, experimental_member_use
 
 extension GetSprawExternalCollection on Isar {
   IsarCollection<SprawExternal> get sprawExternals => this.collection();
@@ -7978,7 +7978,7 @@ const SprawExternalSchema = CollectionSchema(
   getId: _sprawExternalGetId,
   getLinks: _sprawExternalGetLinks,
   attach: _sprawExternalAttach,
-  version: '3.3.2',
+  version: '3.4.1',
 );
 
 int _sprawExternalEstimateSize(
@@ -8475,7 +8475,7 @@ extension SprawExternalQueryProperty
 }
 
 // coverage:ignore-file
-// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types, experimental_member_use
 
 extension GetSprawTaskCollection on Isar {
   IsarCollection<SprawTask> get sprawTasks => this.collection();
@@ -8528,7 +8528,7 @@ const SprawTaskSchema = CollectionSchema(
   getId: _sprawTaskGetId,
   getLinks: _sprawTaskGetLinks,
   attach: _sprawTaskAttach,
-  version: '3.3.2',
+  version: '3.4.1',
 );
 
 int _sprawTaskEstimateSize(
