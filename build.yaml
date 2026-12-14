@@ -1,0 +1,5 @@
+targets:
+  $default:
+    builders:
+      harcapp_core:personBuilder:
+        enabled: false

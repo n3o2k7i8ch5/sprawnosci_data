@@ -1,308 +1,583 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
 import 'package:harcapp_core/comm_classes/text_utils.dart';
-import 'package:isar_community/isar.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart';
 
+import 'db/sprawnosci_db.dart';
 import 'models.dart';
 import 'utils.dart';
 
 /// Natural sort comparator that extracts numbers after a given prefix and compares them numerically.
 /// e.g., for prefix "group", "group2" vs "group11" will compare 2 vs 11.
-/// Throws an error if either string doesn't have the expected prefix+number format.
 int _naturalSort(String a, String b, String prefix) {
-  // Check prefix exists
-  if (!a.startsWith(prefix))
-    throw FormatException('String "$a" does not start with expected prefix "$prefix"');
+  if (!a.startsWith(prefix)) {
+    throw FormatException(
+      'String "$a" does not start with expected prefix "$prefix"',
+    );
+  }
+  if (!b.startsWith(prefix)) {
+    throw FormatException(
+      'String "$b" does not start with expected prefix "$prefix"',
+    );
+  }
 
-  if (!b.startsWith(prefix))
-    throw FormatException('String "$b" does not start with expected prefix "$prefix"');
-  
-  // Extract part after prefix
   final remainA = a.substring(prefix.length);
   final remainB = b.substring(prefix.length);
-  
-  // Try to parse the numeric part at the start
+
   final numA = int.tryParse(RegExp(r'^\d+').firstMatch(remainA)?.group(0) ?? '');
   final numB = int.tryParse(RegExp(r'^\d+').firstMatch(remainB)?.group(0) ?? '');
-  
-  if (numA == null)
-    throw FormatException('String "$a" does not have a number after prefix "$prefix"');
 
-  if (numB == null)
-    throw FormatException('String "$b" does not have a number after prefix "$prefix"');
-  
+  if (numA == null) {
+    throw FormatException(
+      'String "$a" does not have a number after prefix "$prefix"',
+    );
+  }
+  if (numB == null) {
+    throw FormatException(
+      'String "$b" does not have a number after prefix "$prefix"',
+    );
+  }
+
   return numA.compareTo(numB);
 }
 
-/// Database importer for sprawnosci book hierarchy.
-/// Loads data from filesystem and provides import() method to save to Isar.
-class SprawBookDBImporter {
-  final SprawBook book;
-  final List<SprawGroupDBImporter> groups;
+class SprawBookDraft {
+  final String slug;
+  final String name;
+  final String? source;
+  final bool male;
+  final bool female;
+  final bool? iconsMonochrome;
+  final List<SprawGroupDraft> groups;
 
-  SprawBookDBImporter(this.book, this.groups);
+  SprawBookDraft({
+    required this.slug,
+    required this.name,
+    this.source,
+    required this.male,
+    required this.female,
+    this.iconsMonochrome,
+    required this.groups,
+  });
 
-  static SprawBookDBImporter fromDir(Directory dir) {
+  static SprawBookDraft fromDir(Directory dir) {
     final dataFile = File(p.join(dir.path, '_data.yaml'));
-    if (!dataFile.existsSync())
+    if (!dataFile.existsSync()) {
       throw StateError('Missing book _data.yaml in: ${dir.path}');
+    }
 
     final data = Map<String, dynamic>.from(readYaml(dataFile));
+    final bookSlug = (data['slug'] ?? p.basename(dir.path)).toString();
+    final bookIconsMonochrome = data['iconsMonochrome'] as bool?;
 
-    final book = SprawBook()
-      ..slug = (data['slug'] ?? p.basename(dir.path)).toString()
-      ..name = (data['name'] ?? '').toString()
-      ..source = data['source'] as String?
-      ..male = data['male'] as bool
-      ..female = data['female'] as bool
-      ..iconsMonochrome = data['iconsMonochrome'] as bool?;
-
-    // Get list of group directories and sort them by name
     final groupDirs = dir
         .listSync()
         .whereType<Directory>()
         .where((d) => p.basename(d.path).startsWith('group'))
         .toList()
-      ..sort((a, b) => _naturalSort(p.basename(a.path), p.basename(b.path), 'group'));
+      ..sort(
+        (a, b) => _naturalSort(p.basename(a.path), p.basename(b.path), 'group'),
+      );
 
-    final groups = <SprawGroupDBImporter>[];
+    final groups = <SprawGroupDraft>[];
     for (int i = 0; i < groupDirs.length; i++) {
-      final d = groupDirs[i];
-      final group = SprawGroupDBImporter.fromDir(d);
-      group.group.sprawBook.value = book;
-      group.group.sortIndex = i; // Set sortIndex based on directory order
-      groups.add(group);
+      groups.add(
+        SprawGroupDraft.fromDir(
+          groupDirs[i],
+          bookSlug: bookSlug,
+          bookIconsMonochrome: bookIconsMonochrome,
+          sortIndex: i,
+        ),
+      );
     }
 
-    final importer = SprawBookDBImporter(book, groups);
-    importer.updateAllUniqNames();
-    importer.updateAllIconMonochrome();
-    return importer;
+    return SprawBookDraft(
+      slug: bookSlug,
+      name: (data['name'] ?? '').toString(),
+      source: data['source'] as String?,
+      male: data['male'] as bool,
+      female: data['female'] as bool,
+      iconsMonochrome: bookIconsMonochrome,
+      groups: groups,
+    );
   }
 
-  void updateAllUniqNames() {
-    for (final groupImporter in groups) {
-      for (final familyImporter in groupImporter.families) {
-        for (final sprawImporter in familyImporter.spraws) {
-          sprawImporter.spraw.updateUniqName();
-          for (final task in sprawImporter.tasks) {
-            task.updateUniqName();
-          }
-        }
-      }
-    }
-  }
-
-  void updateAllIconMonochrome() {
-    for (final groupImporter in groups) {
-      for (final familyImporter in groupImporter.families) {
-        for (final sprawImporter in familyImporter.spraws) {
-          sprawImporter.spraw.updateIconMonochrome(sprawImporter.sprawData);
-        }
-      }
-    }
-  }
-
-  /// Import this book and all its children into the Isar database.
-  Future<void> import(Isar isar) async {
-    await isar.writeTxn(() async {
-      await isar.sprawBooks.put(book);
-      for (final groupImporter in groups) {
-        await groupImporter.import(isar);
-      }
-    });
-  }
+  Map<String, Object?> toVersionJson() => {
+        'slug': slug,
+        'name': name,
+        'source': source,
+        'male': male,
+        'female': female,
+        'iconsMonochrome': iconsMonochrome,
+        'groups': [for (final g in groups) g.toVersionJson()],
+      };
 }
 
-class SprawGroupDBImporter {
-  final SprawGroup group;
-  final List<SprawFamilyDBImporter> families;
+class SprawGroupDraft {
+  final String slug;
+  final String name;
+  final String? description;
+  final List<String> tags;
+  final bool? iconsMonochrome;
+  final int sortIndex;
+  final List<SprawFamilyDraft> families;
 
-  SprawGroupDBImporter(this.group, this.families);
+  SprawGroupDraft({
+    required this.slug,
+    required this.name,
+    this.description,
+    required this.tags,
+    this.iconsMonochrome,
+    required this.sortIndex,
+    required this.families,
+  });
 
-  static SprawGroupDBImporter fromDir(Directory dir) {
+  static SprawGroupDraft fromDir(
+    Directory dir, {
+    required String bookSlug,
+    required bool? bookIconsMonochrome,
+    required int sortIndex,
+  }) {
     final dataFile = File(p.join(dir.path, '_data.yaml'));
-    if (!dataFile.existsSync())
+    if (!dataFile.existsSync()) {
       throw StateError('Missing _data.yaml in: ${dir.path}');
+    }
 
     final data = Map<String, dynamic>.from(readYaml(dataFile));
+    final groupSlug = data['slug'] as String;
+    final groupIconsMonochrome = data['iconsMonochrome'] as bool?;
 
-    final group = SprawGroup()
-      ..slug = data['slug']
-      ..description = data['description'] as String?
-      ..tags = (data['tags'] as List<dynamic>?)?.cast<String>() ?? []
-      ..name = data['name']
-      ..iconsMonochrome = data['iconsMonochrome'] as bool?;
-
-    // Get list of family directories and sort them by name
     final familyDirs = dir
         .listSync()
         .whereType<Directory>()
         .where((d) => p.basename(d.path).startsWith('family'))
         .toList()
-      ..sort((a, b) => _naturalSort(p.basename(a.path), p.basename(b.path), 'family'));
+      ..sort(
+        (a, b) =>
+            _naturalSort(p.basename(a.path), p.basename(b.path), 'family'),
+      );
 
-    final families = <SprawFamilyDBImporter>[];
+    final families = <SprawFamilyDraft>[];
     for (int i = 0; i < familyDirs.length; i++) {
-      final d = familyDirs[i];
-      final family = SprawFamilyDBImporter.fromDir(d);
-      family.family.group.value = group;
-      family.family.sortIndex = i; // Set sortIndex based on directory order
-      families.add(family);
+      families.add(
+        SprawFamilyDraft.fromDir(
+          familyDirs[i],
+          bookSlug: bookSlug,
+          groupSlug: groupSlug,
+          inheritedIconsMonochrome: groupIconsMonochrome ?? bookIconsMonochrome,
+          sortIndex: i,
+        ),
+      );
     }
 
-    return SprawGroupDBImporter(group, families);
+    return SprawGroupDraft(
+      slug: groupSlug,
+      name: data['name'] as String,
+      description: data['description'] as String?,
+      tags: (data['tags'] as List<dynamic>?)?.cast<String>() ?? [],
+      iconsMonochrome: groupIconsMonochrome,
+      sortIndex: sortIndex,
+      families: families,
+    );
   }
 
-  /// Import this group and all its children into the Isar database.
-  Future<void> import(Isar isar) async {
-    await isar.sprawGroups.put(group);
-    await group.sprawBook.save();
-    for (final familyImporter in families) {
-      await familyImporter.import(isar);
-    }
-  }
+  Map<String, Object?> toVersionJson() => {
+        'slug': slug,
+        'name': name,
+        'description': description,
+        'tags': tags,
+        'iconsMonochrome': iconsMonochrome,
+        'sortIndex': sortIndex,
+        'families': [for (final f in families) f.toVersionJson()],
+      };
 }
 
-class SprawFamilyDBImporter {
-  final SprawFamily family;
-  final List<SprawDBImporter> spraws;
+class SprawFamilyDraft {
+  final String slug;
+  final String name;
+  final List<String> tags;
+  final String? fragment;
+  final String? fragmentAuthor;
+  final List<String> requirements;
+  final List<String> notesForLeaders;
+  final bool? iconsMonochrome;
+  final int sortIndex;
+  final List<SprawDraft> spraws;
 
-  SprawFamilyDBImporter(this.family, this.spraws);
+  SprawFamilyDraft({
+    required this.slug,
+    required this.name,
+    required this.tags,
+    this.fragment,
+    this.fragmentAuthor,
+    required this.requirements,
+    required this.notesForLeaders,
+    this.iconsMonochrome,
+    required this.sortIndex,
+    required this.spraws,
+  });
 
-  static SprawFamilyDBImporter fromDir(Directory dir) {
+  static SprawFamilyDraft fromDir(
+    Directory dir, {
+    required String bookSlug,
+    required String groupSlug,
+    required bool? inheritedIconsMonochrome,
+    required int sortIndex,
+  }) {
     final dataFile = File(p.join(dir.path, '_data.yaml'));
-    if (!dataFile.existsSync())
+    if (!dataFile.existsSync()) {
       throw StateError('Missing _data.yaml in family directory: ${dir.path}');
+    }
 
     final data = Map<String, dynamic>.from(readYaml(dataFile));
+    final familySlug = data['slug'] as String;
+    final familyIconsMonochrome = data['iconsMonochrome'] as bool?;
 
-    final family = SprawFamily()
-      ..slug = data['slug']
-      ..name = data['name']
-      ..tags = (data['tags'] as List<dynamic>?)?.cast<String>() ?? []
-      ..fragment = data['fragment'] as String?
-      ..fragmentAuthor = data['fragmentAuthor'] as String?
-      ..requirements = (data['requirements'] as List<dynamic>?)?.cast<String>() ?? []
-      ..notesForLeaders = (data['notesForLeaders'] as List<dynamic>?)?.cast<String>() ?? []
-      ..iconsMonochrome = data['iconsMonochrome'] as bool?;
-
-    // Get list of spraw directories and sort them by name (which starts with a number)
     final sprawDirs = dir
         .listSync()
         .whereType<Directory>()
         .where((d) => RegExp(r'^[0-9]+@').hasMatch(p.basename(d.path)))
         .toList()
-      ..sort((a, b) => _naturalSort(p.basename(a.path), p.basename(b.path), ''));
+      ..sort(
+        (a, b) => _naturalSort(p.basename(a.path), p.basename(b.path), ''),
+      );
 
-    final spraws = <SprawDBImporter>[];
+    final spraws = <SprawDraft>[];
     for (int i = 0; i < sprawDirs.length; i++) {
-      final d = sprawDirs[i];
-      final spraw = SprawDBImporter.fromDir(d);
-      spraw.spraw.family.value = family;
-      spraw.spraw.sortIndex = i; // Set sortIndex based on directory order
-      spraws.add(spraw);
+      spraws.add(
+        SprawDraft.fromDir(
+          sprawDirs[i],
+          bookSlug: bookSlug,
+          groupSlug: groupSlug,
+          familySlug: familySlug,
+          inheritedIconsMonochrome:
+              familyIconsMonochrome ?? inheritedIconsMonochrome,
+          sortIndex: i,
+        ),
+      );
     }
 
-    return SprawFamilyDBImporter(family, spraws);
+    return SprawFamilyDraft(
+      slug: familySlug,
+      name: data['name'] as String,
+      tags: (data['tags'] as List<dynamic>?)?.cast<String>() ?? [],
+      fragment: data['fragment'] as String?,
+      fragmentAuthor: data['fragmentAuthor'] as String?,
+      requirements:
+          (data['requirements'] as List<dynamic>?)?.cast<String>() ?? [],
+      notesForLeaders:
+          (data['notesForLeaders'] as List<dynamic>?)?.cast<String>() ?? [],
+      iconsMonochrome: familyIconsMonochrome,
+      sortIndex: sortIndex,
+      spraws: spraws,
+    );
   }
 
-  /// Import this family and all its children into the Isar database.
-  Future<void> import(Isar isar) async {
-    await isar.sprawFamilys.put(family);
-    await family.group.save();
-    for (final sprawImporter in spraws)
-      await sprawImporter.import(isar);
-  }
+  Map<String, Object?> toVersionJson() => {
+        'slug': slug,
+        'name': name,
+        'tags': tags,
+        'fragment': fragment,
+        'fragmentAuthor': fragmentAuthor,
+        'requirements': requirements,
+        'notesForLeaders': notesForLeaders,
+        'iconsMonochrome': iconsMonochrome,
+        'sortIndex': sortIndex,
+        'spraws': [for (final s in spraws) s.toVersionJson()],
+      };
 }
 
-class SprawDBImporter {
-  final Spraw spraw;
-  final List<SprawTask> tasks;
-  final Map<String, dynamic> sprawData;
-  final SprawExternal? external;
+class SprawDraft {
+  final String bookSlug;
+  final String slug;
+  final String uniqName;
+  final String? iconPath;
+  final bool iconMonochrome;
+  final String name;
+  final String nameRaw;
+  final List<String> hiddenNames;
+  final String hiddenNamesSearch;
+  final int level;
+  final String? comment;
+  final String? commentRaw;
+  final bool tasksAreExamples;
+  final int sortIndex;
+  final List<SprawTaskDraft> tasks;
+  final String? externalYaml;
 
-  SprawDBImporter(this.spraw, this.tasks, this.sprawData, this.external);
+  SprawDraft({
+    required this.bookSlug,
+    required this.slug,
+    required this.uniqName,
+    this.iconPath,
+    required this.iconMonochrome,
+    required this.name,
+    required this.nameRaw,
+    required this.hiddenNames,
+    required this.hiddenNamesSearch,
+    required this.level,
+    this.comment,
+    this.commentRaw,
+    required this.tasksAreExamples,
+    required this.sortIndex,
+    required this.tasks,
+    this.externalYaml,
+  });
 
-  static SprawDBImporter fromDir(Directory dir) {
+  static SprawDraft fromDir(
+    Directory dir, {
+    required String bookSlug,
+    required String groupSlug,
+    required String familySlug,
+    required bool? inheritedIconsMonochrome,
+    required int sortIndex,
+  }) {
     final dataFile = File(p.join(dir.path, '_data.yaml'));
     final iconFile = File(p.join(dir.path, 'icon.svg'));
     final iconLinkFile = File(p.join(dir.path, 'icon.yaml'));
     final externalFile = File(p.join(dir.path, 'external.yaml'));
 
-    if (!dataFile.existsSync())
+    if (!dataFile.existsSync()) {
       throw StateError('Missing _data.yaml in spraw directory: ${dir.path}');
+    }
 
     final data = Map<String, dynamic>.from(readYaml(dataFile));
 
-    String? iconPath = iconLinkFile.existsSync()
-        ? "packages/sprawnosci_data/assets/sprawnosci/${readYaml(iconLinkFile)['link']}"
+    final String? iconPath = iconLinkFile.existsSync()
+        ? 'packages/sprawnosci_data/assets/sprawnosci/${readYaml(iconLinkFile)['link']}'
         : iconFile.existsSync()
-            ? "packages/sprawnosci_data/${iconFile.path}"
+            ? 'packages/sprawnosci_data/${iconFile.path}'
             : null;
 
     try {
       final level = data['level'] as int;
-      // Make slug unique by appending level (e.g., "znawca_wodny" becomes "znawca_wodny_1")
       final baseSlug = data['slug'] as String;
       final uniqueSlug = '${baseSlug}_$level';
+      final uniqName =
+          '$bookSlug${Spraw.uniqNameSepChar}$groupSlug${Spraw.uniqNameSepChar}$familySlug${Spraw.uniqNameSepChar}$uniqueSlug';
 
-      final spraw = Spraw()
-        ..slug = uniqueSlug
-        ..iconPath = iconPath
-        ..name = data['name']
-        ..nameRaw = searchableString(data['name'])
-        ..hiddenNames = (data['hiddenNames'] as List<dynamic>?)?.cast<String>() ?? []
-        ..hiddenNamesRaw = (data['hiddenNames'] as List<dynamic>?)
-            ?.map((hiddenName) => searchableString(hiddenName))
-            .toList() ??
-            []
-        ..level = level
-        ..comment = data['comment']
-        ..commentRaw = data['comment'] == null ? null : searchableString(data['comment'])
-        ..tasksAreExamples = data['tasksAreExamples'] ?? false;
+      final name = data['name'] as String;
+      final hiddenNames =
+          (data['hiddenNames'] as List<dynamic>?)?.cast<String>() ?? [];
+      final hiddenNamesSearch =
+          hiddenNames.map(searchableString).join('\n');
+      final comment = data['comment'] as String?;
 
-      // Load external data if exists
       final external = SprawExternal.fromFile(externalFile);
-      if (external != null) {
-        spraw.external.value = external;
-        external.spraw.value = spraw;
-      }
 
-      // Parse tasks and create SprawTask objects
-      final tasksList = data['tasks']?.toList().cast<String>() ?? [];
-      final tasks = <SprawTask>[];
-      for (int i = 0; i < tasksList.length; i++) {
-        final task = SprawTask()
-          ..text = tasksList[i]
-          ..textRaw = searchableString(tasksList[i])
-          ..index = i
-          ..spraw.value = spraw;
-        tasks.add(task);
-      }
+      final tasksList =
+          (data['tasks'] as List<dynamic>?)?.cast<String>() ?? [];
+      final tasks = <SprawTaskDraft>[
+        for (int i = 0; i < tasksList.length; i++)
+          SprawTaskDraft(
+            uniqName: '$uniqName${SprawTask.uniqNameSepChar}$i',
+            text: tasksList[i],
+            textRaw: searchableString(tasksList[i]),
+            index: i,
+          ),
+      ];
 
-      return SprawDBImporter(spraw, tasks, data, external);
+      return SprawDraft(
+        bookSlug: bookSlug,
+        slug: uniqueSlug,
+        uniqName: uniqName,
+        iconPath: iconPath,
+        iconMonochrome: (data['iconMonochrome'] as bool?) ??
+            inheritedIconsMonochrome ??
+            false,
+        name: name,
+        nameRaw: searchableString(name),
+        hiddenNames: hiddenNames,
+        hiddenNamesSearch: hiddenNamesSearch,
+        level: level,
+        comment: comment,
+        commentRaw: comment == null ? null : searchableString(comment),
+        tasksAreExamples: (data['tasksAreExamples'] as bool?) ?? false,
+        sortIndex: sortIndex,
+        tasks: tasks,
+        externalYaml: external?.yamlContent,
+      );
     } catch (e) {
       throw StateError('Error parsing spraw data in ${dir.path}: $e');
     }
   }
 
-  /// Import this spraw and all its tasks into the Isar database.
-  Future<void> import(Isar isar) async {
-    // Don't create a transaction here - the parent SprawBookDBImporter already has one
-    await isar.spraws.put(spraw);
-    await spraw.family.save();
-    
-    // Save external data if it exists
-    if (external != null) {
-      await isar.sprawExternals.put(external!);
-      await spraw.external.save();
+  Map<String, Object?> toVersionJson() => {
+        'slug': slug,
+        'uniqName': uniqName,
+        'iconPath': iconPath,
+        'iconMonochrome': iconMonochrome,
+        'name': name,
+        'hiddenNames': hiddenNames,
+        'level': level,
+        'comment': comment,
+        'tasksAreExamples': tasksAreExamples,
+        'sortIndex': sortIndex,
+        'tasks': [for (final t in tasks) t.text],
+        'externalYaml': externalYaml,
+      };
+}
+
+class SprawTaskDraft {
+  final String uniqName;
+  final String text;
+  final String textRaw;
+  final int index;
+
+  SprawTaskDraft({
+    required this.uniqName,
+    required this.text,
+    required this.textRaw,
+    required this.index,
+  });
+}
+
+/// Budowanie i sprawdzanie pliku bazy SQLite/Drift sprawności (czysty Dart).
+class SprawnosciDbFile {
+  SprawnosciDbFile._();
+
+  static String versionOf(List<SprawBookDraft> books) {
+    final sorted = [...books]..sort((a, b) => a.slug.compareTo(b.slug));
+    final content = jsonEncode({
+      'schema': SprawnosciDb.schema,
+      'books': [for (final b in sorted) b.toVersionJson()],
+    });
+    return sha256.convert(utf8.encode(content)).toString().substring(0, 16);
+  }
+
+  static String? versionIn(String path) {
+    if (!File(path).existsSync()) return null;
+    try {
+      final db = sqlite3.open(path, mode: OpenMode.readOnly);
+      try {
+        final rows = db.select(
+          'SELECT value FROM sprawnosci_db_info WHERE key = ?',
+          [SprawnosciDb.versionKey],
+        );
+        return rows.isEmpty ? null : rows.first['value'] as String;
+      } finally {
+        db.close();
+      }
+    } on SqliteException {
+      return null;
     }
-    
-    for (final task in tasks) {
-      await isar.sprawTasks.put(task);
-      await task.spraw.save();
+  }
+
+  static Future<String> build(List<SprawBookDraft> books, String path) async {
+    final version = versionOf(books);
+    final file = File(path);
+    if (file.existsSync()) file.deleteSync();
+    file.parent.createSync(recursive: true);
+
+    final db = SprawnosciDb(NativeDatabase(file));
+    try {
+      await db.transaction(() async {
+        final taskRows = <SprawTasksCompanion>[];
+        final externalRows = <SprawExternalsCompanion>[];
+
+        for (final book in books) {
+          final bookId = await db.into(db.sprawBooks).insert(
+                SprawBooksCompanion.insert(
+                  slug: book.slug,
+                  name: book.name,
+                  source: Value(book.source),
+                  male: book.male,
+                  female: book.female,
+                  iconsMonochrome: Value(book.iconsMonochrome),
+                ),
+              );
+
+          for (final group in book.groups) {
+            final groupId = await db.into(db.sprawGroups).insert(
+                  SprawGroupsCompanion.insert(
+                    bookId: bookId,
+                    slug: group.slug,
+                    name: group.name,
+                    description: Value(group.description),
+                    tags: jsonEncode(group.tags),
+                    iconsMonochrome: Value(group.iconsMonochrome),
+                    sortIndex: group.sortIndex,
+                  ),
+                );
+
+            for (final family in group.families) {
+              final familyId = await db.into(db.sprawFamilies).insert(
+                    SprawFamiliesCompanion.insert(
+                      groupId: groupId,
+                      slug: family.slug,
+                      name: family.name,
+                      tags: jsonEncode(family.tags),
+                      fragment: Value(family.fragment),
+                      fragmentAuthor: Value(family.fragmentAuthor),
+                      requirements: jsonEncode(family.requirements),
+                      notesForLeaders: jsonEncode(family.notesForLeaders),
+                      iconsMonochrome: Value(family.iconsMonochrome),
+                      sortIndex: family.sortIndex,
+                    ),
+                  );
+
+              for (final spraw in family.spraws) {
+                final sprawId = await db.into(db.spraws).insert(
+                      SprawsCompanion.insert(
+                        familyId: familyId,
+                        bookSlug: spraw.bookSlug,
+                        slug: spraw.slug,
+                        uniqName: spraw.uniqName,
+                        iconPath: Value(spraw.iconPath),
+                        iconMonochrome: spraw.iconMonochrome,
+                        name: spraw.name,
+                        nameRaw: spraw.nameRaw,
+                        hiddenNames: jsonEncode(spraw.hiddenNames),
+                        hiddenNamesSearch: spraw.hiddenNamesSearch,
+                        level: spraw.level,
+                        comment: Value(spraw.comment),
+                        commentRaw: Value(spraw.commentRaw),
+                        tasksAreExamples: spraw.tasksAreExamples,
+                        sortIndex: spraw.sortIndex,
+                      ),
+                    );
+
+                for (final task in spraw.tasks) {
+                  taskRows.add(
+                    SprawTasksCompanion.insert(
+                      sprawId: sprawId,
+                      uniqName: task.uniqName,
+                      textContent: task.text,
+                      textRaw: task.textRaw,
+                      taskIndex: task.index,
+                    ),
+                  );
+                }
+
+                if (spraw.externalYaml != null) {
+                  externalRows.add(
+                    SprawExternalsCompanion.insert(
+                      sprawId: sprawId,
+                      yamlContent: spraw.externalYaml!,
+                    ),
+                  );
+                }
+              }
+            }
+          }
+        }
+
+        await db.batch((b) {
+          b.insertAll(db.sprawTasks, taskRows);
+          b.insertAll(db.sprawExternals, externalRows);
+        });
+        await db.writeInfo(SprawnosciDb.versionKey, version);
+      });
+      await db.customStatement('VACUUM');
+    } finally {
+      await db.close();
     }
+
+    return version;
   }
 }

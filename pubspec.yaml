@@ -1,5 +1,5 @@
 name: sprawnosci_data
-description: Sprawności (scout proficiency badges) data, Isar models and import scripts for HarcApp.
+description: Sprawności (scout proficiency badges) data, Drift models and import scripts for HarcApp.
 version: 0.0.1
 homepage: harcapp.web.app
 
@@ -15,19 +15,18 @@ dependencies:
   flutter:
     sdk: flutter
 
-  archive: ^4.0.9
-  isar_community: ^3.3.0
-  isar_community_flutter_libs: ^3.3.0
+  crypto: ^3.0.7
+  drift: ^2.36.0
+  drift_flutter: ^0.3.1
   flutter_material_design_icons: ^3.1.0+7447
-  package_info_plus: '>=9.0.0 <11.0.0'
   path: ^1.9.0
   path_provider: ^2.1.5
+  sqlite3: ^3.9.3
   yaml: ^3.1.2
 
   # Temporary dep during the extraction transition:
   # - all_spraw_book_slugs.dart uses Org/OrgColors and MdiIcons
   # - data_importer.dart uses searchableString from comm_classes/text_utils.dart
-  # - isar_utils.dart uses ShaPref
   # These will be either removed or refactored in a later phase.
   harcapp_core:
     path: ../harcapp_core
@@ -37,15 +36,16 @@ dev_dependencies:
     sdk: flutter
 
   build_runner: ^2.7.1
-  isar_community_generator: ^3.3.0-dev.3
+  drift_dev: ^2.36.0
   test: ^1.26.2
 
 flutter:
   uses-material-design: true
 
   assets:
-    # Compiled Isar database
-    - assets/sprawnosci_db.isar.tar
+    # Compiled SQLite/Drift database
+    - assets/sprawnosci.db
+    - assets/sprawnosci.version
 
     # Sprawności book data (YAMLs and icons) — populated by `make generate_assets`.
     # The list below is generated; do not edit by hand.
