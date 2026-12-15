@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:yaml/yaml.dart';
 
 class SprawBook {
@@ -110,13 +108,12 @@ class Spraw {
   final List<String> hiddenNames;
   final int level;
   final String? comment;
-  final String? commentRaw;
   final bool tasksAreExamples;
   final int sortIndex;
 
   late final SprawFamily family;
   final List<SprawTask> tasks;
-  SprawExternal? external;
+  final SprawExternal? external;
 
   Spraw({
     required this.id,
@@ -129,7 +126,6 @@ class Spraw {
     required this.hiddenNames,
     required this.level,
     this.comment,
-    this.commentRaw,
     required this.tasksAreExamples,
     required this.sortIndex,
     List<SprawTask>? tasks,
@@ -152,21 +148,6 @@ class SprawExternal {
     required this.id,
     required this.yamlContent,
   });
-
-  static SprawExternal? fromFile(File file) {
-    try {
-      if (!file.existsSync()) return null;
-
-      final content = file.readAsStringSync();
-      // Validate that it's valid YAML by trying to parse it
-      loadYaml(content);
-
-      return SprawExternal(id: 0, yamlContent: content);
-    } catch (e) {
-      print('Error loading external.yaml: $e');
-      return null;
-    }
-  }
 
   Map<String, dynamic> get data =>
       _cachedData ??= Map<String, dynamic>.from(loadYaml(yamlContent));

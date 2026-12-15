@@ -1,16 +1,20 @@
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
-import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
 import 'package:harcapp_core/comm_classes/text_utils.dart';
 import 'package:path/path.dart' as p;
-import 'package:sqlite3/sqlite3.dart';
+import 'package:yaml/yaml.dart';
 
-import 'db/sprawnosci_db.dart';
-import 'models.dart';
-import 'utils.dart';
+import '../models.dart';
+
+// The sprawności source tree (`assets/sprawnosci/<book>/group*/family*/…`)
+// read into drafts — what `SprawnosciDbFile` writes to the database. Pure
+// Dart with `dart:io`: generator and tests only.
+
+Map _readYaml(File file) {
+  final yaml = loadYaml(file.readAsStringSync());
+  if (yaml is Map) return Map.from(yaml);
+  throw StateError('Invalid YAML in ${file.path}');
+}
 
 /// Natural sort comparator that extracts numbers after a given prefix and compares them numerically.
 /// e.g., for prefix "group", "group2" vs "group11" will compare 2 vs 11.
@@ -71,7 +75,7 @@ class SprawBookDraft {
       throw StateError('Missing book _data.yaml in: ${dir.path}');
     }
 
-    final data = Map<String, dynamic>.from(readYaml(dataFile));
+    final data = Map<String, dynamic>.from(_readYaml(dataFile));
     final bookSlug = (data['slug'] ?? p.basename(dir.path)).toString();
     final bookIconsMonochrome = data['iconsMonochrome'] as bool?;
 
@@ -139,7 +143,7 @@ class SprawGroupDraft {
       throw StateError('Missing _data.yaml in: ${dir.path}');
     }
 
-    final data = Map<String, dynamic>.from(readYaml(dataFile));
+    final data = Map<String, dynamic>.from(_readYaml(dataFile));
     final groupSlug = data['slug'] as String;
     final groupIconsMonochrome = data['iconsMonochrome'] as bool?;
 
@@ -216,7 +220,7 @@ class SprawFamilyDraft {
       throw StateError('Missing _data.yaml in family directory: ${dir.path}');
     }
 
-    final data = Map<String, dynamic>.from(readYaml(dataFile));
+    final data = Map<String, dynamic>.from(_readYaml(dataFile));
     final familySlug = data['slug'] as String;
     final familyIconsMonochrome = data['iconsMonochrome'] as bool?;
 
@@ -263,7 +267,6 @@ class SprawFamilyDraft {
 }
 
 class SprawDraft {
-  final String bookSlug;
   final String slug;
   final String uniqName;
   final String? iconPath;
@@ -271,17 +274,14 @@ class SprawDraft {
   final String name;
   final String nameRaw;
   final List<String> hiddenNames;
-  final String hiddenNamesSearch;
   final int level;
   final String? comment;
-  final String? commentRaw;
   final bool tasksAreExamples;
   final int sortIndex;
   final List<SprawTaskDraft> tasks;
   final String? externalYaml;
 
   SprawDraft({
-    required this.bookSlug,
     required this.slug,
     required this.uniqName,
     this.iconPath,
@@ -289,10 +289,8 @@ class SprawDraft {
     required this.name,
     required this.nameRaw,
     required this.hiddenNames,
-    required this.hiddenNamesSearch,
     required this.level,
     this.comment,
-    this.commentRaw,
     required this.tasksAreExamples,
     required this.sortIndex,
     required this.tasks,
@@ -316,10 +314,10 @@ class SprawDraft {
       throw StateError('Missing _data.yaml in spraw directory: ${dir.path}');
     }
 
-    final data = Map<String, dynamic>.from(readYaml(dataFile));
+    final data = Map<String, dynamic>.from(_readYaml(dataFile));
 
     final String? iconPath = iconLinkFile.existsSync()
-        ? 'packages/sprawnosci_data/assets/sprawnosci/${readYaml(iconLinkFile)['link']}'
+        ? 'packages/sprawnosci_data/assets/sprawnosci/${_readYaml(iconLinkFile)['link']}'
         : iconFile.existsSync()
             ? 'packages/sprawnosci_data/${iconFile.path}'
             : null;
@@ -334,11 +332,12 @@ class SprawDraft {
       final name = data['name'] as String;
       final hiddenNames =
           (data['hiddenNames'] as List<dynamic>?)?.cast<String>() ?? [];
-      final hiddenNamesSearch =
-          hiddenNames.map(searchableString).join('\n');
       final comment = data['comment'] as String?;
 
-      final external = SprawExternal.fromFile(externalFile);
+      // Parsed only to fail the build on broken YAML; stored as text.
+      final String? externalYaml =
+          externalFile.existsSync() ? externalFile.readAsStringSync() : null;
+      if (externalYaml != null) loadYaml(externalYaml);
 
       final tasksList =
           (data['tasks'] as List<dynamic>?)?.cast<String>() ?? [];
@@ -353,7 +352,6 @@ class SprawDraft {
       ];
 
       return SprawDraft(
-        bookSlug: bookSlug,
         slug: uniqueSlug,
         uniqName: uniqName,
         iconPath: iconPath,
@@ -363,14 +361,12 @@ class SprawDraft {
         name: name,
         nameRaw: searchableString(name),
         hiddenNames: hiddenNames,
-        hiddenNamesSearch: hiddenNamesSearch,
         level: level,
         comment: comment,
-        commentRaw: comment == null ? null : searchableString(comment),
         tasksAreExamples: (data['tasksAreExamples'] as bool?) ?? false,
         sortIndex: sortIndex,
         tasks: tasks,
-        externalYaml: external?.yamlContent,
+        externalYaml: externalYaml,
       );
     } catch (e) {
       throw StateError('Error parsing spraw data in ${dir.path}: $e');
@@ -391,178 +387,4 @@ class SprawTaskDraft {
     required this.textRaw,
     required this.index,
   });
-}
-
-/// Budowanie i sprawdzanie pliku bazy SQLite/Drift sprawności (czysty Dart).
-class SprawnosciDbFile {
-  SprawnosciDbFile._();
-
-  /// Wersja bazy: skrót jej zawartości — struktury tabel i wszystkich
-  /// wierszy (bez tabeli z samą wersją). Zmienia się przy każdej zmianie,
-  /// która trafia do pliku: danych, schematu, importu czy normalizacji tekstu.
-  static String contentVersionOf(Database db) {
-    final content = StringBuffer();
-    void add(Object? value) => content.writeln(jsonEncode(value));
-
-    final tables = db.select(
-      "SELECT name, sql FROM sqlite_master "
-      "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name",
-    );
-    for (final table in tables) {
-      add([table['name'], table['sql']]);
-    }
-    for (final table in tables) {
-      final name = table['name'] as String;
-      if (name == 'sprawnosci_db_info') continue;
-      final sql = table['sql'] as String?;
-      if (sql == null || !sql.startsWith('CREATE TABLE')) continue;
-      for (final row in db.select('SELECT * FROM "$name" ORDER BY rowid')) {
-        add(row.values);
-      }
-    }
-    return sha256
-        .convert(utf8.encode(content.toString()))
-        .toString()
-        .substring(0, 16);
-  }
-
-  static String? versionIn(String path) {
-    if (!File(path).existsSync()) return null;
-    try {
-      final db = sqlite3.open(path, mode: OpenMode.readOnly);
-      try {
-        final rows = db.select(
-          'SELECT value FROM sprawnosci_db_info WHERE key = ?',
-          [SprawnosciDb.versionKey],
-        );
-        return rows.isEmpty ? null : rows.first['value'] as String;
-      } finally {
-        db.close();
-      }
-    } on SqliteException {
-      return null;
-    }
-  }
-
-  /// Buduje plik bazy pod [path] i zwraca jego wersję ([contentVersionOf]).
-  static Future<String> build(List<SprawBookDraft> books, String path) async {
-    final file = File(path);
-    if (file.existsSync()) file.deleteSync();
-    file.parent.createSync(recursive: true);
-
-    final db = SprawnosciDb(NativeDatabase(file));
-    try {
-      await db.transaction(() async {
-        final taskRows = <SprawTasksCompanion>[];
-        final externalRows = <SprawExternalsCompanion>[];
-
-        for (final book in books) {
-          final bookId = await db.into(db.sprawBooks).insert(
-                SprawBooksCompanion.insert(
-                  slug: book.slug,
-                  name: book.name,
-                  source: Value(book.source),
-                  male: book.male,
-                  female: book.female,
-                  iconsMonochrome: Value(book.iconsMonochrome),
-                ),
-              );
-
-          for (final group in book.groups) {
-            final groupId = await db.into(db.sprawGroups).insert(
-                  SprawGroupsCompanion.insert(
-                    bookId: bookId,
-                    slug: group.slug,
-                    name: group.name,
-                    description: Value(group.description),
-                    tags: jsonEncode(group.tags),
-                    iconsMonochrome: Value(group.iconsMonochrome),
-                    sortIndex: group.sortIndex,
-                  ),
-                );
-
-            for (final family in group.families) {
-              final familyId = await db.into(db.sprawFamilies).insert(
-                    SprawFamiliesCompanion.insert(
-                      groupId: groupId,
-                      slug: family.slug,
-                      name: family.name,
-                      tags: jsonEncode(family.tags),
-                      fragment: Value(family.fragment),
-                      fragmentAuthor: Value(family.fragmentAuthor),
-                      requirements: jsonEncode(family.requirements),
-                      notesForLeaders: jsonEncode(family.notesForLeaders),
-                      iconsMonochrome: Value(family.iconsMonochrome),
-                      sortIndex: family.sortIndex,
-                    ),
-                  );
-
-              for (final spraw in family.spraws) {
-                final sprawId = await db.into(db.spraws).insert(
-                      SprawsCompanion.insert(
-                        familyId: familyId,
-                        bookSlug: spraw.bookSlug,
-                        slug: spraw.slug,
-                        uniqName: spraw.uniqName,
-                        iconPath: Value(spraw.iconPath),
-                        iconMonochrome: spraw.iconMonochrome,
-                        name: spraw.name,
-                        nameRaw: spraw.nameRaw,
-                        hiddenNames: jsonEncode(spraw.hiddenNames),
-                        hiddenNamesSearch: spraw.hiddenNamesSearch,
-                        level: spraw.level,
-                        comment: Value(spraw.comment),
-                        commentRaw: Value(spraw.commentRaw),
-                        tasksAreExamples: spraw.tasksAreExamples,
-                        sortIndex: spraw.sortIndex,
-                      ),
-                    );
-
-                for (final task in spraw.tasks) {
-                  taskRows.add(
-                    SprawTasksCompanion.insert(
-                      sprawId: sprawId,
-                      uniqName: task.uniqName,
-                      textContent: task.text,
-                      textRaw: task.textRaw,
-                      taskIndex: task.index,
-                    ),
-                  );
-                }
-
-                if (spraw.externalYaml != null) {
-                  externalRows.add(
-                    SprawExternalsCompanion.insert(
-                      sprawId: sprawId,
-                      yamlContent: spraw.externalYaml!,
-                    ),
-                  );
-                }
-              }
-            }
-          }
-        }
-
-        await db.batch((b) {
-          b.insertAll(db.sprawTasks, taskRows);
-          b.insertAll(db.sprawExternals, externalRows);
-        });
-      });
-    } finally {
-      await db.close();
-    }
-
-    final raw = sqlite3.open(path);
-    try {
-      final version = contentVersionOf(raw);
-      raw.execute(
-        'INSERT OR REPLACE INTO sprawnosci_db_info (key, value) VALUES (?, ?)',
-        [SprawnosciDb.versionKey, version],
-      );
-      raw.execute('VACUUM');
-      return version;
-    } finally {
-      raw.close();
-    }
-  }
 }

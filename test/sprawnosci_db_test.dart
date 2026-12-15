@@ -1,107 +1,62 @@
 import 'dart:io';
 
-import 'package:harcapp_core/comm_classes/text_utils.dart';
 import 'package:path/path.dart' as p;
-import 'package:sprawnosci_data/src/data_importer.dart';
 import 'package:sprawnosci_data/src/models.dart';
 import 'package:sprawnosci_data/src/sprawnosci_asset.dart';
 import 'package:sprawnosci_data/src/sprawnosci_store.dart';
+import 'package:sprawnosci_data/src/tooling/sprawnosci_db_file.dart';
+import 'package:sprawnosci_data/src/tooling/sprawnosci_yaml.dart';
 import 'package:test/test.dart';
 
 void main() {
-  const dbPath = 'assets/sprawnosci.db';
-  const versionPath = 'assets/sprawnosci.version';
+  final bundled = SprawnosciDbFile.bundled;
 
-  test('generated sprawnosci.db opens, hydrates tree, searches, and closes', () async {
-    final dbFile = File(dbPath);
-    final versionFile = File(versionPath);
-    expect(dbFile.existsSync(), isTrue);
-    expect(versionFile.existsSync(), isTrue);
+  late Directory tempDir;
+  late DriftSprawnosciStore store;
 
-    final version = versionFile.readAsStringSync().trim();
-    expect(SprawnosciDbFile.versionIn(dbPath), version);
-
-    final tempDir = Directory.systemTemp.createTempSync('sprawnosci_test_');
-    addTearDown(() {
-      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
-    });
-
-    final copyPath = p.join(tempDir.path, 'sprawnosci.db');
-    final store = DriftSprawnosciStore.fromAsset(
-      SprawnosciDbAsset.fromBytes(dbFile.readAsBytesSync(), version: version),
-      path: copyPath,
+  setUpAll(() async {
+    tempDir = Directory.systemTemp.createTempSync('sprawnosci_test_');
+    store = DriftSprawnosciStore.fromAsset(
+      BundledDbAsset.fromBytes(
+        File(bundled.dbPath).readAsBytesSync(),
+        version: File(bundled.versionPath).readAsStringSync().trim(),
+      ),
+      path: p.join(tempDir.path, 'sprawnosci.db'),
     );
-
     await store.open();
-    expect(store.isOpen, isTrue);
+  });
 
-    final books = store.booksBySlugs([
-      'zhr_harc_c_sim_2023',
-      'zhr_harc_d_sim_2023',
-      'zhp_harc_sim_2022',
-    ]);
-    expect(books.length, 3);
-
-    final firstBook = books.first;
-    expect(firstBook.groups, isNotEmpty);
-    expect(firstBook.allSpraws, isNotEmpty);
-
-    final sampleSpraw = firstBook.allSpraws.first;
-    expect(store.sprawByUniqName(sampleSpraw.uniqName), same(sampleSpraw));
-    expect(sampleSpraw.sprawBook, same(firstBook));
-    expect(sampleSpraw.group.sprawBook, same(firstBook));
-    expect(sampleSpraw.family.group, same(sampleSpraw.group));
-
-    if (sampleSpraw.tasks.isNotEmpty) {
-      final sampleTask = sampleSpraw.tasks.first;
-      expect(store.taskByUniqName(sampleTask.uniqName), same(sampleTask));
-      expect(sampleTask.spraw, same(sampleSpraw));
-      expect(sampleTask.sprawBook, same(firstBook));
-    }
-
-    // Search by exact normalized name should return the spraw first (no duplicates)
-    final phrase = searchableString(sampleSpraw.name);
-    final searchResults = await store.search(firstBook.slug, phrase);
-    expect(searchResults.map((s) => s.uniqName), contains(sampleSpraw.uniqName));
-    expect(searchResults.map((s) => s.id).toSet().length, searchResults.length);
-
-    // Search by minLevel
-    final minLevelResults = store.sprawsByMinLevel(2);
-    expect(minLevelResults, isNotEmpty);
-    expect(
-      minLevelResults.every((s) => s.level >= 2 || s.level == 0),
-      isTrue,
-    );
-
-    // Copy + version file written
-    expect(File(copyPath).existsSync(), isTrue);
-    expect(File('$copyPath.version').readAsStringSync().trim(), version);
-
+  tearDownAll(() async {
     await store.close();
-    expect(store.isOpen, isFalse);
+    tempDir.deleteSync(recursive: true);
+  });
+
+  test('the bundled database matches the YAMLs (else: dart run bin/generate_db.dart)', () async {
+    final books = [
+      for (final dir in Directory('assets/sprawnosci').listSync().whereType<Directory>())
+        if (File(p.join(dir.path, '_data.yaml')).existsSync()) SprawBookDraft.fromDir(dir),
+    ]..sort((a, b) => a.slug.compareTo(b.slug));
+    expect(await SprawnosciDbFile.isUpToDate(books), isTrue);
+  });
+
+  test('opens the whole tree with lookups and back references', () {
+    final sprawBook = store.bookBySlug(book)!;
+    expect(sprawBook.groups, isNotEmpty);
+
+    final spraw = sprawBook.allSpraws.first;
+    expect(store.sprawByUniqName(spraw.uniqName), same(spraw));
+    expect(spraw.sprawBook, same(sprawBook));
+    expect(spraw.family.group, same(spraw.group));
+
+    final task = store.allSpraws.firstWhere((s) => s.tasks.isNotEmpty).tasks.first;
+    expect(store.taskByUniqName(task.uniqName), same(task));
+
+    final withExternal = store.allSpraws.firstWhere((s) => s.external != null);
+    expect(withExternal.external!.spraw, same(withExternal));
+    expect(withExternal.external!.data, isA<Map>());
   });
 
   group('order', () {
-    late DriftSprawnosciStore store;
-    late Directory tempDir;
-
-    setUpAll(() async {
-      tempDir = Directory.systemTemp.createTempSync('sprawnosci_test_');
-      store = DriftSprawnosciStore.fromAsset(
-        SprawnosciDbAsset.fromBytes(
-          File(dbPath).readAsBytesSync(),
-          version: File(versionPath).readAsStringSync().trim(),
-        ),
-        path: p.join(tempDir.path, 'sprawnosci.db'),
-      );
-      await store.open();
-    });
-
-    tearDownAll(() async {
-      await store.close();
-      tempDir.deleteSync(recursive: true);
-    });
-
     test('allSpraws follow the tree (book → group → family → spraw)', () {
       final books = {for (final s in store.allSpraws) s.sprawBook}.toList();
       final tree = [
@@ -129,75 +84,51 @@ void main() {
       ];
       expect(store.sprawsByMinLevel(3).map((s) => s.uniqName), expected);
     });
+  });
 
-    test('search returns each phase in tree order', () async {
-      final book = store.allSpraws.first.sprawBook;
-      final results = await store.search(book.slug, 'a');
-      final position = {
-        for (final (i, s) in book.allSpraws.indexed) s.uniqName: i,
-      };
-      final byName = results
-          .where((s) => s.nameRaw.contains('a'))
-          .map((s) => position[s.uniqName]!)
-          .toList();
-      expect(byName, [...byName]..sort());
+  group('search', () {
+    List<Spraw> inBook() => store.bookBySlug(book)!.allSpraws.toList();
+
+    test('an empty phrase returns the whole book', () {
+      expect(store.search(book, ' '), inBook());
+    });
+
+    test('ignores case and Polish diacritics, without duplicates', () {
+      final spraw = inBook().firstWhere((s) => s.name.contains(RegExp('[ąćęłńóśźż]')));
+      final results = store.search(book, spraw.name.toUpperCase().replaceAll('Ł', 'L'));
+      expect(results, contains(spraw));
+      expect(results.toSet().length, results.length);
+    });
+
+    test('name matches first, then hidden names, then tasks, each in tree order', () {
+      final results = store.search(book, 'a');
+      final position = {for (final (i, s) in inBook().indexed) s: i};
+      final byName = results.takeWhile((s) => s.nameRaw.contains('a')).toList();
+      expect(byName, isNotEmpty);
+      expect(byName.map((s) => position[s]!).toList(),
+          [...byName.map((s) => position[s]!)]..sort());
+      expect(results.skip(byName.length).where((s) => s.nameRaw.contains('a')), isEmpty);
+    });
+
+    test('finds a sprawność by a hidden name', () {
+      final spraw = store.allSpraws.firstWhere((s) => s.hiddenNames.isNotEmpty);
+      expect(
+        store.search(spraw.sprawBook.slug, spraw.hiddenNames.first),
+        contains(spraw),
+      );
     });
   });
 
-  group('copy', () {
-    late Directory tempDir;
-    late String path;
-    final bytes = File(dbPath).readAsBytesSync();
-
-    setUp(() {
-      tempDir = Directory.systemTemp.createTempSync('sprawnosci_test_');
-      path = p.join(tempDir.path, 'sprawnosci.db');
-    });
-    tearDown(() => tempDir.deleteSync(recursive: true));
-
-    test('skipUpdate still copies a missing database', () async {
-      final store = DriftSprawnosciStore.fromAsset(
-        SprawnosciDbAsset.fromBytes(bytes, version: 'v1'),
-        path: path,
-      );
-      await store.open(skipUpdate: true);
-      expect(store.allSpraws, isNotEmpty);
-      await store.close();
-    });
-
-    test('an asset without a version keeps the existing copy', () async {
-      final first = DriftSprawnosciStore.fromAsset(
-        SprawnosciDbAsset.fromBytes(bytes, version: 'v1'),
-        path: path,
-      );
-      await first.open();
-      await first.close();
-      final modified = File(path).lastModifiedSync();
-
-      final second = DriftSprawnosciStore.fromAsset(
-        SprawnosciDbAsset(
-          version: () async => null,
-          load: () async => throw StateError('should not copy'),
-        ),
-        path: path,
-      );
-      await second.open();
-      expect(second.allSpraws, isNotEmpty);
-      expect(File(path).lastModifiedSync(), modified);
-      await second.close();
-    });
-
-    test('no temporary files are left behind', () async {
-      final store = DriftSprawnosciStore.fromAsset(
-        SprawnosciDbAsset.fromBytes(bytes, version: 'v1'),
-        path: path,
-      );
-      await store.open();
-      await store.close();
-      expect(
-        tempDir.listSync().where((f) => f.path.endsWith('.tmp')),
-        isEmpty,
-      );
-    });
+  test('a closed store answers empty', () async {
+    final closed = DriftSprawnosciStore.fromAsset(
+      BundledDbAsset.fromBytes(File(bundled.dbPath).readAsBytesSync(), version: 'v'),
+      path: p.join(tempDir.path, 'closed.db'),
+    );
+    expect(closed.isOpen, isFalse);
+    expect(closed.allSpraws, isEmpty);
+    expect(closed.search(book, 'a'), isEmpty);
+    expect(closed.sprawsByMinLevel(0), isEmpty);
   });
 }
+
+const book = 'zhp_harc_sim_2022';

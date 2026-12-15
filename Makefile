@@ -17,6 +17,11 @@ import_spraw_books:
 	@echo "Importing all sprawnosci books -> assets/sprawnosci.db"
 	dart run bin/generate_db.dart
 
+# Verify assets/sprawnosci.db matches the YAMLs
+.PHONY: check_spraw_books
+check_spraw_books:
+	dart run bin/generate_db.dart check
+
 # Regenerate the asset directory list and update pubspec.yaml in place.
 .PHONY: generate_assets
 generate_assets:

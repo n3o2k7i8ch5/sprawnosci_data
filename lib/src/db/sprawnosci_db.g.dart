@@ -1711,17 +1711,6 @@ class $SprawsTable extends Spraws with TableInfo<$SprawsTable, SprawRow> {
       'REFERENCES spraw_families (id)',
     ),
   );
-  static const VerificationMeta _bookSlugMeta = const VerificationMeta(
-    'bookSlug',
-  );
-  @override
-  late final GeneratedColumn<String> bookSlug = GeneratedColumn<String>(
-    'book_slug',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
   static const VerificationMeta _slugMeta = const VerificationMeta('slug');
   @override
   late final GeneratedColumn<String> slug = GeneratedColumn<String>(
@@ -1799,18 +1788,6 @@ class $SprawsTable extends Spraws with TableInfo<$SprawsTable, SprawRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _hiddenNamesSearchMeta = const VerificationMeta(
-    'hiddenNamesSearch',
-  );
-  @override
-  late final GeneratedColumn<String> hiddenNamesSearch =
-      GeneratedColumn<String>(
-        'hidden_names_search',
-        aliasedName,
-        false,
-        type: DriftSqlType.string,
-        requiredDuringInsert: true,
-      );
   static const VerificationMeta _levelMeta = const VerificationMeta('level');
   @override
   late final GeneratedColumn<int> level = GeneratedColumn<int>(
@@ -1826,17 +1803,6 @@ class $SprawsTable extends Spraws with TableInfo<$SprawsTable, SprawRow> {
   @override
   late final GeneratedColumn<String> comment = GeneratedColumn<String>(
     'comment',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _commentRawMeta = const VerificationMeta(
-    'commentRaw',
-  );
-  @override
-  late final GeneratedColumn<String> commentRaw = GeneratedColumn<String>(
-    'comment_raw',
     aliasedName,
     true,
     type: DriftSqlType.string,
@@ -1871,7 +1837,6 @@ class $SprawsTable extends Spraws with TableInfo<$SprawsTable, SprawRow> {
   List<GeneratedColumn> get $columns => [
     id,
     familyId,
-    bookSlug,
     slug,
     uniqName,
     iconPath,
@@ -1879,10 +1844,8 @@ class $SprawsTable extends Spraws with TableInfo<$SprawsTable, SprawRow> {
     name,
     nameRaw,
     hiddenNames,
-    hiddenNamesSearch,
     level,
     comment,
-    commentRaw,
     tasksAreExamples,
     sortIndex,
   ];
@@ -1908,14 +1871,6 @@ class $SprawsTable extends Spraws with TableInfo<$SprawsTable, SprawRow> {
       );
     } else if (isInserting) {
       context.missing(_familyIdMeta);
-    }
-    if (data.containsKey('book_slug')) {
-      context.handle(
-        _bookSlugMeta,
-        bookSlug.isAcceptableOrUnknown(data['book_slug']!, _bookSlugMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_bookSlugMeta);
     }
     if (data.containsKey('slug')) {
       context.handle(
@@ -1977,17 +1932,6 @@ class $SprawsTable extends Spraws with TableInfo<$SprawsTable, SprawRow> {
     } else if (isInserting) {
       context.missing(_hiddenNamesMeta);
     }
-    if (data.containsKey('hidden_names_search')) {
-      context.handle(
-        _hiddenNamesSearchMeta,
-        hiddenNamesSearch.isAcceptableOrUnknown(
-          data['hidden_names_search']!,
-          _hiddenNamesSearchMeta,
-        ),
-      );
-    } else if (isInserting) {
-      context.missing(_hiddenNamesSearchMeta);
-    }
     if (data.containsKey('level')) {
       context.handle(
         _levelMeta,
@@ -2000,12 +1944,6 @@ class $SprawsTable extends Spraws with TableInfo<$SprawsTable, SprawRow> {
       context.handle(
         _commentMeta,
         comment.isAcceptableOrUnknown(data['comment']!, _commentMeta),
-      );
-    }
-    if (data.containsKey('comment_raw')) {
-      context.handle(
-        _commentRawMeta,
-        commentRaw.isAcceptableOrUnknown(data['comment_raw']!, _commentRawMeta),
       );
     }
     if (data.containsKey('tasks_are_examples')) {
@@ -2046,11 +1984,6 @@ class $SprawsTable extends Spraws with TableInfo<$SprawsTable, SprawRow> {
             DriftSqlType.int,
             data['${effectivePrefix}family_id'],
           )!,
-      bookSlug:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}book_slug'],
-          )!,
       slug:
           attachedDatabase.typeMapping.read(
             DriftSqlType.string,
@@ -2085,11 +2018,6 @@ class $SprawsTable extends Spraws with TableInfo<$SprawsTable, SprawRow> {
             DriftSqlType.string,
             data['${effectivePrefix}hidden_names'],
           )!,
-      hiddenNamesSearch:
-          attachedDatabase.typeMapping.read(
-            DriftSqlType.string,
-            data['${effectivePrefix}hidden_names_search'],
-          )!,
       level:
           attachedDatabase.typeMapping.read(
             DriftSqlType.int,
@@ -2098,10 +2026,6 @@ class $SprawsTable extends Spraws with TableInfo<$SprawsTable, SprawRow> {
       comment: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}comment'],
-      ),
-      commentRaw: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}comment_raw'],
       ),
       tasksAreExamples:
           attachedDatabase.typeMapping.read(
@@ -2125,7 +2049,6 @@ class $SprawsTable extends Spraws with TableInfo<$SprawsTable, SprawRow> {
 class SprawRow extends DataClass implements Insertable<SprawRow> {
   final int id;
   final int familyId;
-  final String bookSlug;
   final String slug;
   final String uniqName;
   final String? iconPath;
@@ -2135,18 +2058,13 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
 
   /// JSON-encoded `List<String>`.
   final String hiddenNames;
-
-  /// Newline-joined `searchableString` values of [hiddenNames] for SQL search.
-  final String hiddenNamesSearch;
   final int level;
   final String? comment;
-  final String? commentRaw;
   final bool tasksAreExamples;
   final int sortIndex;
   const SprawRow({
     required this.id,
     required this.familyId,
-    required this.bookSlug,
     required this.slug,
     required this.uniqName,
     this.iconPath,
@@ -2154,10 +2072,8 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
     required this.name,
     required this.nameRaw,
     required this.hiddenNames,
-    required this.hiddenNamesSearch,
     required this.level,
     this.comment,
-    this.commentRaw,
     required this.tasksAreExamples,
     required this.sortIndex,
   });
@@ -2166,7 +2082,6 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['family_id'] = Variable<int>(familyId);
-    map['book_slug'] = Variable<String>(bookSlug);
     map['slug'] = Variable<String>(slug);
     map['uniq_name'] = Variable<String>(uniqName);
     if (!nullToAbsent || iconPath != null) {
@@ -2176,13 +2091,9 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
     map['name'] = Variable<String>(name);
     map['name_raw'] = Variable<String>(nameRaw);
     map['hidden_names'] = Variable<String>(hiddenNames);
-    map['hidden_names_search'] = Variable<String>(hiddenNamesSearch);
     map['level'] = Variable<int>(level);
     if (!nullToAbsent || comment != null) {
       map['comment'] = Variable<String>(comment);
-    }
-    if (!nullToAbsent || commentRaw != null) {
-      map['comment_raw'] = Variable<String>(commentRaw);
     }
     map['tasks_are_examples'] = Variable<bool>(tasksAreExamples);
     map['sort_index'] = Variable<int>(sortIndex);
@@ -2193,7 +2104,6 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
     return SprawsCompanion(
       id: Value(id),
       familyId: Value(familyId),
-      bookSlug: Value(bookSlug),
       slug: Value(slug),
       uniqName: Value(uniqName),
       iconPath:
@@ -2204,16 +2114,11 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
       name: Value(name),
       nameRaw: Value(nameRaw),
       hiddenNames: Value(hiddenNames),
-      hiddenNamesSearch: Value(hiddenNamesSearch),
       level: Value(level),
       comment:
           comment == null && nullToAbsent
               ? const Value.absent()
               : Value(comment),
-      commentRaw:
-          commentRaw == null && nullToAbsent
-              ? const Value.absent()
-              : Value(commentRaw),
       tasksAreExamples: Value(tasksAreExamples),
       sortIndex: Value(sortIndex),
     );
@@ -2227,7 +2132,6 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
     return SprawRow(
       id: serializer.fromJson<int>(json['id']),
       familyId: serializer.fromJson<int>(json['familyId']),
-      bookSlug: serializer.fromJson<String>(json['bookSlug']),
       slug: serializer.fromJson<String>(json['slug']),
       uniqName: serializer.fromJson<String>(json['uniqName']),
       iconPath: serializer.fromJson<String?>(json['iconPath']),
@@ -2235,10 +2139,8 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
       name: serializer.fromJson<String>(json['name']),
       nameRaw: serializer.fromJson<String>(json['nameRaw']),
       hiddenNames: serializer.fromJson<String>(json['hiddenNames']),
-      hiddenNamesSearch: serializer.fromJson<String>(json['hiddenNamesSearch']),
       level: serializer.fromJson<int>(json['level']),
       comment: serializer.fromJson<String?>(json['comment']),
-      commentRaw: serializer.fromJson<String?>(json['commentRaw']),
       tasksAreExamples: serializer.fromJson<bool>(json['tasksAreExamples']),
       sortIndex: serializer.fromJson<int>(json['sortIndex']),
     );
@@ -2249,7 +2151,6 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'familyId': serializer.toJson<int>(familyId),
-      'bookSlug': serializer.toJson<String>(bookSlug),
       'slug': serializer.toJson<String>(slug),
       'uniqName': serializer.toJson<String>(uniqName),
       'iconPath': serializer.toJson<String?>(iconPath),
@@ -2257,10 +2158,8 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
       'name': serializer.toJson<String>(name),
       'nameRaw': serializer.toJson<String>(nameRaw),
       'hiddenNames': serializer.toJson<String>(hiddenNames),
-      'hiddenNamesSearch': serializer.toJson<String>(hiddenNamesSearch),
       'level': serializer.toJson<int>(level),
       'comment': serializer.toJson<String?>(comment),
-      'commentRaw': serializer.toJson<String?>(commentRaw),
       'tasksAreExamples': serializer.toJson<bool>(tasksAreExamples),
       'sortIndex': serializer.toJson<int>(sortIndex),
     };
@@ -2269,7 +2168,6 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
   SprawRow copyWith({
     int? id,
     int? familyId,
-    String? bookSlug,
     String? slug,
     String? uniqName,
     Value<String?> iconPath = const Value.absent(),
@@ -2277,16 +2175,13 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
     String? name,
     String? nameRaw,
     String? hiddenNames,
-    String? hiddenNamesSearch,
     int? level,
     Value<String?> comment = const Value.absent(),
-    Value<String?> commentRaw = const Value.absent(),
     bool? tasksAreExamples,
     int? sortIndex,
   }) => SprawRow(
     id: id ?? this.id,
     familyId: familyId ?? this.familyId,
-    bookSlug: bookSlug ?? this.bookSlug,
     slug: slug ?? this.slug,
     uniqName: uniqName ?? this.uniqName,
     iconPath: iconPath.present ? iconPath.value : this.iconPath,
@@ -2294,10 +2189,8 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
     name: name ?? this.name,
     nameRaw: nameRaw ?? this.nameRaw,
     hiddenNames: hiddenNames ?? this.hiddenNames,
-    hiddenNamesSearch: hiddenNamesSearch ?? this.hiddenNamesSearch,
     level: level ?? this.level,
     comment: comment.present ? comment.value : this.comment,
-    commentRaw: commentRaw.present ? commentRaw.value : this.commentRaw,
     tasksAreExamples: tasksAreExamples ?? this.tasksAreExamples,
     sortIndex: sortIndex ?? this.sortIndex,
   );
@@ -2305,7 +2198,6 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
     return SprawRow(
       id: data.id.present ? data.id.value : this.id,
       familyId: data.familyId.present ? data.familyId.value : this.familyId,
-      bookSlug: data.bookSlug.present ? data.bookSlug.value : this.bookSlug,
       slug: data.slug.present ? data.slug.value : this.slug,
       uniqName: data.uniqName.present ? data.uniqName.value : this.uniqName,
       iconPath: data.iconPath.present ? data.iconPath.value : this.iconPath,
@@ -2317,14 +2209,8 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
       nameRaw: data.nameRaw.present ? data.nameRaw.value : this.nameRaw,
       hiddenNames:
           data.hiddenNames.present ? data.hiddenNames.value : this.hiddenNames,
-      hiddenNamesSearch:
-          data.hiddenNamesSearch.present
-              ? data.hiddenNamesSearch.value
-              : this.hiddenNamesSearch,
       level: data.level.present ? data.level.value : this.level,
       comment: data.comment.present ? data.comment.value : this.comment,
-      commentRaw:
-          data.commentRaw.present ? data.commentRaw.value : this.commentRaw,
       tasksAreExamples:
           data.tasksAreExamples.present
               ? data.tasksAreExamples.value
@@ -2338,7 +2224,6 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
     return (StringBuffer('SprawRow(')
           ..write('id: $id, ')
           ..write('familyId: $familyId, ')
-          ..write('bookSlug: $bookSlug, ')
           ..write('slug: $slug, ')
           ..write('uniqName: $uniqName, ')
           ..write('iconPath: $iconPath, ')
@@ -2346,10 +2231,8 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
           ..write('name: $name, ')
           ..write('nameRaw: $nameRaw, ')
           ..write('hiddenNames: $hiddenNames, ')
-          ..write('hiddenNamesSearch: $hiddenNamesSearch, ')
           ..write('level: $level, ')
           ..write('comment: $comment, ')
-          ..write('commentRaw: $commentRaw, ')
           ..write('tasksAreExamples: $tasksAreExamples, ')
           ..write('sortIndex: $sortIndex')
           ..write(')'))
@@ -2360,7 +2243,6 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
   int get hashCode => Object.hash(
     id,
     familyId,
-    bookSlug,
     slug,
     uniqName,
     iconPath,
@@ -2368,10 +2250,8 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
     name,
     nameRaw,
     hiddenNames,
-    hiddenNamesSearch,
     level,
     comment,
-    commentRaw,
     tasksAreExamples,
     sortIndex,
   );
@@ -2381,7 +2261,6 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
       (other is SprawRow &&
           other.id == this.id &&
           other.familyId == this.familyId &&
-          other.bookSlug == this.bookSlug &&
           other.slug == this.slug &&
           other.uniqName == this.uniqName &&
           other.iconPath == this.iconPath &&
@@ -2389,10 +2268,8 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
           other.name == this.name &&
           other.nameRaw == this.nameRaw &&
           other.hiddenNames == this.hiddenNames &&
-          other.hiddenNamesSearch == this.hiddenNamesSearch &&
           other.level == this.level &&
           other.comment == this.comment &&
-          other.commentRaw == this.commentRaw &&
           other.tasksAreExamples == this.tasksAreExamples &&
           other.sortIndex == this.sortIndex);
 }
@@ -2400,7 +2277,6 @@ class SprawRow extends DataClass implements Insertable<SprawRow> {
 class SprawsCompanion extends UpdateCompanion<SprawRow> {
   final Value<int> id;
   final Value<int> familyId;
-  final Value<String> bookSlug;
   final Value<String> slug;
   final Value<String> uniqName;
   final Value<String?> iconPath;
@@ -2408,16 +2284,13 @@ class SprawsCompanion extends UpdateCompanion<SprawRow> {
   final Value<String> name;
   final Value<String> nameRaw;
   final Value<String> hiddenNames;
-  final Value<String> hiddenNamesSearch;
   final Value<int> level;
   final Value<String?> comment;
-  final Value<String?> commentRaw;
   final Value<bool> tasksAreExamples;
   final Value<int> sortIndex;
   const SprawsCompanion({
     this.id = const Value.absent(),
     this.familyId = const Value.absent(),
-    this.bookSlug = const Value.absent(),
     this.slug = const Value.absent(),
     this.uniqName = const Value.absent(),
     this.iconPath = const Value.absent(),
@@ -2425,17 +2298,14 @@ class SprawsCompanion extends UpdateCompanion<SprawRow> {
     this.name = const Value.absent(),
     this.nameRaw = const Value.absent(),
     this.hiddenNames = const Value.absent(),
-    this.hiddenNamesSearch = const Value.absent(),
     this.level = const Value.absent(),
     this.comment = const Value.absent(),
-    this.commentRaw = const Value.absent(),
     this.tasksAreExamples = const Value.absent(),
     this.sortIndex = const Value.absent(),
   });
   SprawsCompanion.insert({
     this.id = const Value.absent(),
     required int familyId,
-    required String bookSlug,
     required String slug,
     required String uniqName,
     this.iconPath = const Value.absent(),
@@ -2443,28 +2313,23 @@ class SprawsCompanion extends UpdateCompanion<SprawRow> {
     required String name,
     required String nameRaw,
     required String hiddenNames,
-    required String hiddenNamesSearch,
     required int level,
     this.comment = const Value.absent(),
-    this.commentRaw = const Value.absent(),
     required bool tasksAreExamples,
     required int sortIndex,
   }) : familyId = Value(familyId),
-       bookSlug = Value(bookSlug),
        slug = Value(slug),
        uniqName = Value(uniqName),
        iconMonochrome = Value(iconMonochrome),
        name = Value(name),
        nameRaw = Value(nameRaw),
        hiddenNames = Value(hiddenNames),
-       hiddenNamesSearch = Value(hiddenNamesSearch),
        level = Value(level),
        tasksAreExamples = Value(tasksAreExamples),
        sortIndex = Value(sortIndex);
   static Insertable<SprawRow> custom({
     Expression<int>? id,
     Expression<int>? familyId,
-    Expression<String>? bookSlug,
     Expression<String>? slug,
     Expression<String>? uniqName,
     Expression<String>? iconPath,
@@ -2472,17 +2337,14 @@ class SprawsCompanion extends UpdateCompanion<SprawRow> {
     Expression<String>? name,
     Expression<String>? nameRaw,
     Expression<String>? hiddenNames,
-    Expression<String>? hiddenNamesSearch,
     Expression<int>? level,
     Expression<String>? comment,
-    Expression<String>? commentRaw,
     Expression<bool>? tasksAreExamples,
     Expression<int>? sortIndex,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (familyId != null) 'family_id': familyId,
-      if (bookSlug != null) 'book_slug': bookSlug,
       if (slug != null) 'slug': slug,
       if (uniqName != null) 'uniq_name': uniqName,
       if (iconPath != null) 'icon_path': iconPath,
@@ -2490,10 +2352,8 @@ class SprawsCompanion extends UpdateCompanion<SprawRow> {
       if (name != null) 'name': name,
       if (nameRaw != null) 'name_raw': nameRaw,
       if (hiddenNames != null) 'hidden_names': hiddenNames,
-      if (hiddenNamesSearch != null) 'hidden_names_search': hiddenNamesSearch,
       if (level != null) 'level': level,
       if (comment != null) 'comment': comment,
-      if (commentRaw != null) 'comment_raw': commentRaw,
       if (tasksAreExamples != null) 'tasks_are_examples': tasksAreExamples,
       if (sortIndex != null) 'sort_index': sortIndex,
     });
@@ -2502,7 +2362,6 @@ class SprawsCompanion extends UpdateCompanion<SprawRow> {
   SprawsCompanion copyWith({
     Value<int>? id,
     Value<int>? familyId,
-    Value<String>? bookSlug,
     Value<String>? slug,
     Value<String>? uniqName,
     Value<String?>? iconPath,
@@ -2510,17 +2369,14 @@ class SprawsCompanion extends UpdateCompanion<SprawRow> {
     Value<String>? name,
     Value<String>? nameRaw,
     Value<String>? hiddenNames,
-    Value<String>? hiddenNamesSearch,
     Value<int>? level,
     Value<String?>? comment,
-    Value<String?>? commentRaw,
     Value<bool>? tasksAreExamples,
     Value<int>? sortIndex,
   }) {
     return SprawsCompanion(
       id: id ?? this.id,
       familyId: familyId ?? this.familyId,
-      bookSlug: bookSlug ?? this.bookSlug,
       slug: slug ?? this.slug,
       uniqName: uniqName ?? this.uniqName,
       iconPath: iconPath ?? this.iconPath,
@@ -2528,10 +2384,8 @@ class SprawsCompanion extends UpdateCompanion<SprawRow> {
       name: name ?? this.name,
       nameRaw: nameRaw ?? this.nameRaw,
       hiddenNames: hiddenNames ?? this.hiddenNames,
-      hiddenNamesSearch: hiddenNamesSearch ?? this.hiddenNamesSearch,
       level: level ?? this.level,
       comment: comment ?? this.comment,
-      commentRaw: commentRaw ?? this.commentRaw,
       tasksAreExamples: tasksAreExamples ?? this.tasksAreExamples,
       sortIndex: sortIndex ?? this.sortIndex,
     );
@@ -2545,9 +2399,6 @@ class SprawsCompanion extends UpdateCompanion<SprawRow> {
     }
     if (familyId.present) {
       map['family_id'] = Variable<int>(familyId.value);
-    }
-    if (bookSlug.present) {
-      map['book_slug'] = Variable<String>(bookSlug.value);
     }
     if (slug.present) {
       map['slug'] = Variable<String>(slug.value);
@@ -2570,17 +2421,11 @@ class SprawsCompanion extends UpdateCompanion<SprawRow> {
     if (hiddenNames.present) {
       map['hidden_names'] = Variable<String>(hiddenNames.value);
     }
-    if (hiddenNamesSearch.present) {
-      map['hidden_names_search'] = Variable<String>(hiddenNamesSearch.value);
-    }
     if (level.present) {
       map['level'] = Variable<int>(level.value);
     }
     if (comment.present) {
       map['comment'] = Variable<String>(comment.value);
-    }
-    if (commentRaw.present) {
-      map['comment_raw'] = Variable<String>(commentRaw.value);
     }
     if (tasksAreExamples.present) {
       map['tasks_are_examples'] = Variable<bool>(tasksAreExamples.value);
@@ -2596,7 +2441,6 @@ class SprawsCompanion extends UpdateCompanion<SprawRow> {
     return (StringBuffer('SprawsCompanion(')
           ..write('id: $id, ')
           ..write('familyId: $familyId, ')
-          ..write('bookSlug: $bookSlug, ')
           ..write('slug: $slug, ')
           ..write('uniqName: $uniqName, ')
           ..write('iconPath: $iconPath, ')
@@ -2604,10 +2448,8 @@ class SprawsCompanion extends UpdateCompanion<SprawRow> {
           ..write('name: $name, ')
           ..write('nameRaw: $nameRaw, ')
           ..write('hiddenNames: $hiddenNames, ')
-          ..write('hiddenNamesSearch: $hiddenNamesSearch, ')
           ..write('level: $level, ')
           ..write('comment: $comment, ')
-          ..write('commentRaw: $commentRaw, ')
           ..write('tasksAreExamples: $tasksAreExamples, ')
           ..write('sortIndex: $sortIndex')
           ..write(')'))
@@ -3526,14 +3368,6 @@ abstract class _$SprawnosciDb extends GeneratedDatabase {
     'idx_spraws_family',
     'CREATE INDEX idx_spraws_family ON spraws (family_id, sort_index)',
   );
-  late final Index idxSprawsBookSlug = Index(
-    'idx_spraws_book_slug',
-    'CREATE INDEX idx_spraws_book_slug ON spraws (book_slug)',
-  );
-  late final Index idxSprawsLevel = Index(
-    'idx_spraws_level',
-    'CREATE INDEX idx_spraws_level ON spraws (level)',
-  );
   late final Index idxSprawTasksSpraw = Index(
     'idx_spraw_tasks_spraw',
     'CREATE INDEX idx_spraw_tasks_spraw ON spraw_tasks (spraw_id, task_index)',
@@ -3553,8 +3387,6 @@ abstract class _$SprawnosciDb extends GeneratedDatabase {
     idxSprawGroupsBook,
     idxSprawFamiliesGroup,
     idxSprawsFamily,
-    idxSprawsBookSlug,
-    idxSprawsLevel,
     idxSprawTasksSpraw,
   ];
 }
@@ -4906,7 +4738,6 @@ typedef $$SprawsTableCreateCompanionBuilder =
     SprawsCompanion Function({
       Value<int> id,
       required int familyId,
-      required String bookSlug,
       required String slug,
       required String uniqName,
       Value<String?> iconPath,
@@ -4914,10 +4745,8 @@ typedef $$SprawsTableCreateCompanionBuilder =
       required String name,
       required String nameRaw,
       required String hiddenNames,
-      required String hiddenNamesSearch,
       required int level,
       Value<String?> comment,
-      Value<String?> commentRaw,
       required bool tasksAreExamples,
       required int sortIndex,
     });
@@ -4925,7 +4754,6 @@ typedef $$SprawsTableUpdateCompanionBuilder =
     SprawsCompanion Function({
       Value<int> id,
       Value<int> familyId,
-      Value<String> bookSlug,
       Value<String> slug,
       Value<String> uniqName,
       Value<String?> iconPath,
@@ -4933,10 +4761,8 @@ typedef $$SprawsTableUpdateCompanionBuilder =
       Value<String> name,
       Value<String> nameRaw,
       Value<String> hiddenNames,
-      Value<String> hiddenNamesSearch,
       Value<int> level,
       Value<String?> comment,
-      Value<String?> commentRaw,
       Value<bool> tasksAreExamples,
       Value<int> sortIndex,
     });
@@ -5013,11 +4839,6 @@ class $$SprawsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get bookSlug => $composableBuilder(
-    column: $table.bookSlug,
-    builder: (column) => ColumnFilters(column),
-  );
-
   ColumnFilters<String> get slug => $composableBuilder(
     column: $table.slug,
     builder: (column) => ColumnFilters(column),
@@ -5053,11 +4874,6 @@ class $$SprawsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get hiddenNamesSearch => $composableBuilder(
-    column: $table.hiddenNamesSearch,
-    builder: (column) => ColumnFilters(column),
-  );
-
   ColumnFilters<int> get level => $composableBuilder(
     column: $table.level,
     builder: (column) => ColumnFilters(column),
@@ -5065,11 +4881,6 @@ class $$SprawsTableFilterComposer
 
   ColumnFilters<String> get comment => $composableBuilder(
     column: $table.comment,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get commentRaw => $composableBuilder(
-    column: $table.commentRaw,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5171,11 +4982,6 @@ class $$SprawsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get bookSlug => $composableBuilder(
-    column: $table.bookSlug,
-    builder: (column) => ColumnOrderings(column),
-  );
-
   ColumnOrderings<String> get slug => $composableBuilder(
     column: $table.slug,
     builder: (column) => ColumnOrderings(column),
@@ -5211,11 +5017,6 @@ class $$SprawsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get hiddenNamesSearch => $composableBuilder(
-    column: $table.hiddenNamesSearch,
-    builder: (column) => ColumnOrderings(column),
-  );
-
   ColumnOrderings<int> get level => $composableBuilder(
     column: $table.level,
     builder: (column) => ColumnOrderings(column),
@@ -5223,11 +5024,6 @@ class $$SprawsTableOrderingComposer
 
   ColumnOrderings<String> get comment => $composableBuilder(
     column: $table.comment,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get commentRaw => $composableBuilder(
-    column: $table.commentRaw,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -5277,9 +5073,6 @@ class $$SprawsTableAnnotationComposer
   GeneratedColumn<int> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
-  GeneratedColumn<String> get bookSlug =>
-      $composableBuilder(column: $table.bookSlug, builder: (column) => column);
-
   GeneratedColumn<String> get slug =>
       $composableBuilder(column: $table.slug, builder: (column) => column);
 
@@ -5305,21 +5098,11 @@ class $$SprawsTableAnnotationComposer
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get hiddenNamesSearch => $composableBuilder(
-    column: $table.hiddenNamesSearch,
-    builder: (column) => column,
-  );
-
   GeneratedColumn<int> get level =>
       $composableBuilder(column: $table.level, builder: (column) => column);
 
   GeneratedColumn<String> get comment =>
       $composableBuilder(column: $table.comment, builder: (column) => column);
-
-  GeneratedColumn<String> get commentRaw => $composableBuilder(
-    column: $table.commentRaw,
-    builder: (column) => column,
-  );
 
   GeneratedColumn<bool> get tasksAreExamples => $composableBuilder(
     column: $table.tasksAreExamples,
@@ -5437,7 +5220,6 @@ class $$SprawsTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 Value<int> familyId = const Value.absent(),
-                Value<String> bookSlug = const Value.absent(),
                 Value<String> slug = const Value.absent(),
                 Value<String> uniqName = const Value.absent(),
                 Value<String?> iconPath = const Value.absent(),
@@ -5445,16 +5227,13 @@ class $$SprawsTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String> nameRaw = const Value.absent(),
                 Value<String> hiddenNames = const Value.absent(),
-                Value<String> hiddenNamesSearch = const Value.absent(),
                 Value<int> level = const Value.absent(),
                 Value<String?> comment = const Value.absent(),
-                Value<String?> commentRaw = const Value.absent(),
                 Value<bool> tasksAreExamples = const Value.absent(),
                 Value<int> sortIndex = const Value.absent(),
               }) => SprawsCompanion(
                 id: id,
                 familyId: familyId,
-                bookSlug: bookSlug,
                 slug: slug,
                 uniqName: uniqName,
                 iconPath: iconPath,
@@ -5462,10 +5241,8 @@ class $$SprawsTableTableManager
                 name: name,
                 nameRaw: nameRaw,
                 hiddenNames: hiddenNames,
-                hiddenNamesSearch: hiddenNamesSearch,
                 level: level,
                 comment: comment,
-                commentRaw: commentRaw,
                 tasksAreExamples: tasksAreExamples,
                 sortIndex: sortIndex,
               ),
@@ -5473,7 +5250,6 @@ class $$SprawsTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 required int familyId,
-                required String bookSlug,
                 required String slug,
                 required String uniqName,
                 Value<String?> iconPath = const Value.absent(),
@@ -5481,16 +5257,13 @@ class $$SprawsTableTableManager
                 required String name,
                 required String nameRaw,
                 required String hiddenNames,
-                required String hiddenNamesSearch,
                 required int level,
                 Value<String?> comment = const Value.absent(),
-                Value<String?> commentRaw = const Value.absent(),
                 required bool tasksAreExamples,
                 required int sortIndex,
               }) => SprawsCompanion.insert(
                 id: id,
                 familyId: familyId,
-                bookSlug: bookSlug,
                 slug: slug,
                 uniqName: uniqName,
                 iconPath: iconPath,
@@ -5498,10 +5271,8 @@ class $$SprawsTableTableManager
                 name: name,
                 nameRaw: nameRaw,
                 hiddenNames: hiddenNames,
-                hiddenNamesSearch: hiddenNamesSearch,
                 level: level,
                 comment: comment,
-                commentRaw: commentRaw,
                 tasksAreExamples: tasksAreExamples,
                 sortIndex: sortIndex,
               ),

@@ -15,19 +15,15 @@ dependencies:
   flutter:
     sdk: flutter
 
-  crypto: ^3.0.7
   drift: ^2.36.0
-  drift_flutter: ^0.3.1
   flutter_material_design_icons: ^3.1.0+7447
   path: ^1.9.0
-  path_provider: ^2.1.5
   sqlite3: ^3.9.3
+  typed_data: ^1.4.0
   yaml: ^3.1.2
 
-  # Temporary dep during the extraction transition:
-  # - all_spraw_book_slugs.dart uses Org/OrgColors and MdiIcons
-  # - data_importer.dart uses searchableString from comm_classes/text_utils.dart
-  # These will be either removed or refactored in a later phase.
+  # all_spraw_book_slugs.dart uses Org/OrgColors; searchableString for search
+  # (store and importer); the bundled-database helpers shared with the song book.
   harcapp_core:
     path: ../harcapp_core
 

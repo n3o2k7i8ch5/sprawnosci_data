@@ -1,19 +1,30 @@
+// Sprawności: YAML sources (assets/sprawnosci) → the bundled database.
+//
+//   dart run bin/generate_db.dart [build] [--force]  YAML → assets/sprawnosci.db (+ .version), when its content changed
+//   dart run bin/generate_db.dart check              whether the bundled database matches the YAMLs
+//
+// Run from the sprawnosci_data root. The database file is in git LFS.
+
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 // Import individual src files (not the barrel) so this script stays pure-Dart
 // and can run under the plain `dart` CLI.
-import 'package:sprawnosci_data/src/data_importer.dart';
+import 'package:sprawnosci_data/src/tooling/sprawnosci_db_file.dart';
+import 'package:sprawnosci_data/src/tooling/sprawnosci_yaml.dart';
 
 const _sprawRootPath = 'assets/sprawnosci';
 const _commonDirName = 'common';
 const _dataFileName = '_data.yaml';
-const _outputDbPath = 'assets/sprawnosci.db';
-const _outputVersionPath = 'assets/sprawnosci.version';
 
 Future<void> main(List<String> args) async {
   final force = args.contains('--force');
+  final commands = args.where((a) => !a.startsWith('--')).toList();
+  final command = commands.isEmpty ? 'build' : commands.single;
+  if (command != 'build' && command != 'check') {
+    _exitWithError('Usage: dart run bin/generate_db.dart [build|check] [--force]');
+  }
   final bookDirs = await _findBookDirectories();
 
   if (bookDirs.isEmpty) {
@@ -36,40 +47,26 @@ Future<void> main(List<String> args) async {
     books.add(SprawBookDraft.fromDir(bookDir));
   }
 
-  // Wersja to skrót zawartości gotowej bazy, więc baza powstaje zawsze —
-  // a plik w repo jest podmieniany tylko, gdy zawartość się zmieniła.
-  const tmpPath = '$_outputDbPath.tmp';
-  stdout.writeln('\nBuilding $tmpPath...');
-  final String expectedVersion;
-  try {
-    expectedVersion = await SprawnosciDbFile.build(books, tmpPath);
-  } catch (_) {
-    if (File(tmpPath).existsSync()) File(tmpPath).deleteSync();
-    rethrow;
-  }
-
-  final existingDbVersion = SprawnosciDbFile.versionIn(_outputDbPath);
-  final versionFile = File(_outputVersionPath);
-  final existingFileVersion = versionFile.existsSync()
-      ? versionFile.readAsStringSync().trim()
-      : null;
-
-  if (!force &&
-      existingDbVersion == expectedVersion &&
-      existingFileVersion == expectedVersion) {
-    File(tmpPath).deleteSync();
-    stdout.writeln(
-      '\n$_outputDbPath is already up-to-date (version $expectedVersion).',
-    );
+  final outputPath = SprawnosciDbFile.bundled.dbPath;
+  if (command == 'check') {
+    if (!await SprawnosciDbFile.isUpToDate(books)) {
+      _exitWithError(
+        '\n$outputPath does not match the YAMLs — run: dart run bin/generate_db.dart',
+      );
+    }
+    stdout.writeln('\n$outputPath matches the YAMLs.');
     return;
   }
 
-  File(tmpPath).renameSync(_outputDbPath);
-  await versionFile.writeAsString('$expectedVersion\n', flush: true);
+  stdout.writeln('\nBuilding $outputPath...');
+  if (!await SprawnosciDbFile.update(books, force: force)) {
+    stdout.writeln('$outputPath is already up-to-date.');
+    return;
+  }
 
-  _validate(_outputDbPath, expectedVersion);
+  _validate(outputPath);
   stdout.writeln(
-    '\nImport completed. Processed ${books.length} book(s) -> $_outputDbPath',
+    '\nImport completed. Processed ${books.length} book(s) -> $outputPath',
   );
 }
 
@@ -93,7 +90,7 @@ Future<List<Directory>> _findBookDirectories() async {
   return bookDirs;
 }
 
-void _validate(String dbPath, String expectedVersion) {
+void _validate(String dbPath) {
   final file = File(dbPath);
   if (!file.existsSync()) {
     throw StateError('Database file missing at $dbPath');
@@ -105,11 +102,6 @@ void _validate(String dbPath, String expectedVersion) {
         db.select('SELECT COUNT(*) AS c FROM $table').first['c'] as int;
 
     final version = SprawnosciDbFile.versionIn(dbPath);
-    if (version != expectedVersion) {
-      throw StateError(
-        'Version mismatch: expected $expectedVersion, got $version',
-      );
-    }
 
     final sizeKb = (file.lengthSync() / 1024).toStringAsFixed(1);
     stdout.writeln('');

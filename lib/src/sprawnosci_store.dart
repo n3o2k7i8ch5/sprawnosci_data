@@ -1,15 +1,18 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:harcapp_core/comm_classes/text_utils.dart';
 
-import 'db/open_native.dart';
+import 'db/open_native.dart' if (dart.library.js_interop) 'db/open_web.dart';
 import 'db/sprawnosci_db.dart';
 import 'models.dart';
 import 'sprawnosci_asset.dart';
 
-/// Interfejs dostępu do katalogu sprawności niezależny od technologii bazy.
+/// Read access to the sprawności catalogue, independent of the database
+/// technology. The whole catalogue (about two thousand sprawności) is kept in
+/// memory once opened, so every lookup and search is synchronous.
 abstract class SprawnosciStore {
-  Future<void> open({bool skipUpdate = false, bool forceUpdate = false});
+  Future<void> open();
   Future<void> close();
 
   bool get isOpen;
@@ -18,69 +21,52 @@ abstract class SprawnosciStore {
   List<SprawBook> booksBySlugs(List<String> slugs);
   Spraw? sprawByUniqName(String uniqName);
   SprawTask? taskByUniqName(String uniqName);
+
+  /// All sprawności in tree order: book → group → family → sprawność.
   Iterable<Spraw> get allSpraws;
 
-  /// Szuka sprawności w podanej książce po znormalizowanej frazie
-  /// (`searchableString`), w kolejności: nazwa → ukryte nazwy → zadania.
-  Future<List<Spraw>> search(String bookSlug, String searchablePhrase);
+  /// Sprawności of the book [bookSlug] matching [phrase] (case and Polish
+  /// diacritics ignored), in tree order within each phase: name → hidden
+  /// names → tasks. An empty phrase returns the whole book.
+  List<Spraw> search(String bookSlug, String phrase);
 
-  /// Zwraca sprawności o poziomie >= [minLevel] lub poziomie 0, w kolejności
-  /// drzewa (jak [allSpraws]).
+  /// Sprawności of level >= [minLevel] or level 0, in [allSpraws] order.
   List<Spraw> sprawsByMinLevel(int minLevel);
 }
 
-/// Implementacja [SprawnosciStore] oparta na SQLite / Drift.
+/// [SprawnosciStore] reading a SQLite file through Drift (on the web: SQLite
+/// in WebAssembly). The file is built by `bin/generate_db.dart`; the store
+/// only reads it, once, at [open].
 class DriftSprawnosciStore implements SprawnosciStore {
-  final Future<SprawnosciDb> Function({
-    required bool skipUpdate,
-    required bool forceUpdate,
-  }) _opener;
+  final Future<SprawnosciDb> Function() _openDb;
 
   SprawnosciDb? _db;
   Map<String, SprawBook> _booksBySlug = const {};
-  Map<int, Spraw> _sprawsById = const {};
   Map<String, Spraw> _sprawsByUniqName = const {};
   Map<String, SprawTask> _tasksByUniqName = const {};
+  Map<Spraw, List<String>> _searchableHiddenNames = const {};
   List<Spraw> _allSpraws = const [];
 
-  DriftSprawnosciStore._(this._opener);
+  DriftSprawnosciStore(this._openDb);
 
-  factory DriftSprawnosciStore.bundled({required String path}) =>
-      DriftSprawnosciStore.fromAsset(SprawnosciDbAsset.bundled(), path: path);
+  /// The catalogue bundled in this package. In the app a copy at [path],
+  /// replaced when the bundled version changes; on the web in memory ([path]
+  /// unused; needs `sqlite3.wasm` in `web/`).
+  factory DriftSprawnosciStore.bundled({String? path}) =>
+      DriftSprawnosciStore.fromAsset(sprawnosciAsset(), path: path);
 
-  factory DriftSprawnosciStore.fromAsset(
-    SprawnosciDbAsset asset, {
-    required String path,
-  }) =>
-      DriftSprawnosciStore._(
-        ({required skipUpdate, required forceUpdate}) => openSprawnosciDb(
-          asset,
-          path: path,
-          skipUpdate: skipUpdate,
-          forceUpdate: forceUpdate,
-        ),
-      );
-
-  /// Do testów z gotowym [SprawnosciDb] (np. w pamięci).
-  factory DriftSprawnosciStore.fromDatabase(SprawnosciDb db) =>
-      DriftSprawnosciStore._(({required skipUpdate, required forceUpdate}) async => db);
+  /// The catalogue from [asset] (e.g. bytes in tests).
+  factory DriftSprawnosciStore.fromAsset(BundledDbAsset asset, {String? path}) =>
+      DriftSprawnosciStore(() => openSprawnosciDb(asset, path: path));
 
   @override
   bool get isOpen => _db != null;
 
-  SprawnosciDb _requireDb() {
-    final db = _db;
-    if (db == null) {
-      throw StateError('SprawnosciStore is not open. Call open() first.');
-    }
-    return db;
-  }
-
   @override
-  Future<void> open({bool skipUpdate = false, bool forceUpdate = false}) async {
+  Future<void> open() async {
     if (_db != null) return;
 
-    final db = await _opener(skipUpdate: skipUpdate, forceUpdate: forceUpdate);
+    final db = await _openDb();
     try {
       final results = await Future.wait([
         db.select(db.sprawBooks).get(),
@@ -90,8 +76,8 @@ class DriftSprawnosciStore implements SprawnosciStore {
         (db.select(db.sprawFamilies)
               ..orderBy([(t) => OrderingTerm.asc(t.sortIndex)]))
             .get(),
-        // Po id: generator wstawia sprawności w głąb drzewa, więc kolejność
-        // id to kolejność drzewa (w rodzinie — to samo co sortIndex).
+        // By id: the generator inserts depth-first, so id order is tree
+        // order (within a family the same as sortIndex).
         (db.select(db.spraws)..orderBy([(t) => OrderingTerm.asc(t.id)]))
             .get(),
         (db.select(db.sprawTasks)
@@ -160,12 +146,19 @@ class DriftSprawnosciStore implements SprawnosciStore {
         familiesById[r.id] = family;
       }
 
+      final externalsBySprawId = {
+        for (final r in externalRows)
+          r.sprawId: SprawExternal(id: r.id, yamlContent: r.yamlContent),
+      };
+
       final sprawsById = <int, Spraw>{};
       final sprawsByUniqName = <String, Spraw>{};
+      final searchableHiddenNames = <Spraw, List<String>>{};
       final allSpraws = <Spraw>[];
       for (final r in sprawRows) {
         final family = familiesById[r.familyId];
         if (family == null) continue;
+        final hiddenNames = _decodeStringList(r.hiddenNames);
         final spraw = Spraw(
           id: r.id,
           slug: r.slug,
@@ -174,13 +167,17 @@ class DriftSprawnosciStore implements SprawnosciStore {
           iconMonochrome: r.iconMonochrome,
           name: r.name,
           nameRaw: r.nameRaw,
-          hiddenNames: _decodeStringList(r.hiddenNames),
+          hiddenNames: hiddenNames,
           level: r.level,
           comment: r.comment,
-          commentRaw: r.commentRaw,
           tasksAreExamples: r.tasksAreExamples,
           sortIndex: r.sortIndex,
+          external: externalsBySprawId[r.id],
         )..family = family;
+        spraw.external?.spraw = spraw;
+        searchableHiddenNames[spraw] = [
+          for (final name in hiddenNames) searchableString(name),
+        ];
         family.spraws.add(spraw);
         sprawsById[r.id] = spraw;
         sprawsByUniqName[r.uniqName] = spraw;
@@ -202,17 +199,9 @@ class DriftSprawnosciStore implements SprawnosciStore {
         tasksByUniqName[r.uniqName] = task;
       }
 
-      for (final r in externalRows) {
-        final spraw = sprawsById[r.sprawId];
-        if (spraw == null) continue;
-        final ext = SprawExternal(id: r.id, yamlContent: r.yamlContent)
-          ..spraw = spraw;
-        spraw.external = ext;
-      }
-
       _booksBySlug = booksBySlug;
-      _sprawsById = sprawsById;
       _sprawsByUniqName = sprawsByUniqName;
+      _searchableHiddenNames = searchableHiddenNames;
       _tasksByUniqName = tasksByUniqName;
       _allSpraws = allSpraws;
       _db = db;
@@ -227,8 +216,8 @@ class DriftSprawnosciStore implements SprawnosciStore {
     final db = _db;
     _db = null;
     _booksBySlug = const {};
-    _sprawsById = const {};
     _sprawsByUniqName = const {};
+    _searchableHiddenNames = const {};
     _tasksByUniqName = const {};
     _allSpraws = const [];
     if (db != null) await db.close();
@@ -253,54 +242,21 @@ class DriftSprawnosciStore implements SprawnosciStore {
   Iterable<Spraw> get allSpraws => _allSpraws;
 
   @override
-  Future<List<Spraw>> search(String bookSlug, String searchablePhrase) async {
-    final db = _requireDb();
-    if (searchablePhrase.isEmpty) {
-      return bookBySlug(bookSlug)?.allSpraws.toList() ?? [];
-    }
+  List<Spraw> search(String bookSlug, String phrase) {
+    final spraws = bookBySlug(bookSlug)?.allSpraws.toList() ?? [];
+    final query = searchableString(phrase);
+    if (query.isEmpty) return spraws;
 
-    final results = await Future.wait([
-      db.customSelect(
-        'SELECT id FROM spraws WHERE book_slug = ? AND instr(name_raw, ?) > 0 '
-        'ORDER BY id',
-        variables: [
-          Variable.withString(bookSlug),
-          Variable.withString(searchablePhrase),
-        ],
-        readsFrom: {db.spraws},
-      ).get(),
-      db.customSelect(
-        'SELECT id FROM spraws '
-        'WHERE book_slug = ? AND instr(hidden_names_search, ?) > 0 ORDER BY id',
-        variables: [
-          Variable.withString(bookSlug),
-          Variable.withString(searchablePhrase),
-        ],
-        readsFrom: {db.spraws},
-      ).get(),
-      db.customSelect(
-        'SELECT DISTINCT s.id FROM spraws s '
-        'INNER JOIN spraw_tasks t ON t.spraw_id = s.id '
-        'WHERE s.book_slug = ? AND instr(t.text_raw, ?) > 0 ORDER BY s.id',
-        variables: [
-          Variable.withString(bookSlug),
-          Variable.withString(searchablePhrase),
-        ],
-        readsFrom: {db.spraws, db.sprawTasks},
-      ).get(),
-    ]);
-
-    final seen = <int>{};
-    final matched = <Spraw>[];
-    for (final rows in results) {
-      for (final row in rows) {
-        final id = row.read<int>('id');
-        if (!seen.add(id)) continue;
-        final spraw = _sprawsById[id];
-        if (spraw != null) matched.add(spraw);
-      }
-    }
-    return matched;
+    final byName = spraws.where((s) => s.nameRaw.contains(query)).toSet();
+    final byHiddenName = spraws
+        .where((s) => !byName.contains(s))
+        .where((s) =>
+            _searchableHiddenNames[s]!.any((name) => name.contains(query)))
+        .toSet();
+    final byTask = spraws
+        .where((s) => !byName.contains(s) && !byHiddenName.contains(s))
+        .where((s) => s.tasks.any((t) => t.textRaw.contains(query)));
+    return [...byName, ...byHiddenName, ...byTask];
   }
 
   @override

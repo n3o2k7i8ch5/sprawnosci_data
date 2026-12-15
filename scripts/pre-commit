@@ -6,7 +6,7 @@
 
 GEN_DB="assets/sprawnosci.db"
 GEN_VER="assets/sprawnosci.version"
-TRIGGER_REGEX='^assets/sprawnosci/|^lib/src/db/|^lib/src/models\.dart$|^lib/src/data_importer\.dart$|^lib/src/utils\.dart$|^bin/generate_db\.dart$'
+TRIGGER_REGEX='^assets/sprawnosci/|^lib/src/db/|^lib/src/models\.dart$|^lib/src/tooling/|^bin/generate_db\.dart$'
 
 # Bail if no relevant staged changes
 if ! git diff --cached --name-only | grep -qE "$TRIGGER_REGEX"; then

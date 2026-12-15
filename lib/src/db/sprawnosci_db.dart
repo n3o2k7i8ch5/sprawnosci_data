@@ -48,12 +48,9 @@ class SprawFamilies extends Table {
 
 @DataClassName('SprawRow')
 @TableIndex(name: 'idx_spraws_family', columns: {#familyId, #sortIndex})
-@TableIndex(name: 'idx_spraws_book_slug', columns: {#bookSlug})
-@TableIndex(name: 'idx_spraws_level', columns: {#level})
 class Spraws extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get familyId => integer().references(SprawFamilies, #id)();
-  TextColumn get bookSlug => text()();
   TextColumn get slug => text()();
   TextColumn get uniqName => text().unique()();
   TextColumn get iconPath => text().nullable()();
@@ -62,11 +59,8 @@ class Spraws extends Table {
   TextColumn get nameRaw => text()();
   /// JSON-encoded `List<String>`.
   TextColumn get hiddenNames => text()();
-  /// Newline-joined `searchableString` values of [hiddenNames] for SQL search.
-  TextColumn get hiddenNamesSearch => text()();
   IntColumn get level => integer()();
   TextColumn get comment => text().nullable()();
-  TextColumn get commentRaw => text().nullable()();
   BoolColumn get tasksAreExamples => boolean()();
   IntColumn get sortIndex => integer()();
 }
@@ -89,6 +83,7 @@ class SprawExternals extends Table {
   TextColumn get yamlContent => text()();
 }
 
+/// Key → value facts about the database file (e.g. its version).
 @DataClassName('SprawnosciDbInfoRow')
 class SprawnosciDbInfo extends Table {
   TextColumn get key => text()();
@@ -109,22 +104,17 @@ class SprawnosciDbInfo extends Table {
     SprawnosciDbInfo,
   ],
 )
+/// Read-only sprawności catalogue, built by `bin/generate_db.dart` and shipped
+/// in `assets/sprawnosci.db`.
 class SprawnosciDb extends _$SprawnosciDb {
-  static const String versionKey = 'version';
+  /// Table holding the content version ([BundledDbFile]) — the same as in
+  /// `assets/sprawnosci.version`.
+  static const String infoTable = 'sprawnosci_db_info';
+
   static const int schema = 1;
 
   SprawnosciDb(super.executor);
 
   @override
   int get schemaVersion => schema;
-
-  Future<String?> readInfo(String key) async =>
-      (await (select(sprawnosciDbInfo)..where((r) => r.key.equals(key)))
-              .getSingleOrNull())
-          ?.value;
-
-  Future<void> writeInfo(String key, String value) =>
-      into(sprawnosciDbInfo).insertOnConflictUpdate(
-        SprawnosciDbInfoCompanion.insert(key: key, value: value),
-      );
 }
