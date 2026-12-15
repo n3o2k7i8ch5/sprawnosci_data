@@ -107,15 +107,6 @@ class SprawBookDraft {
     );
   }
 
-  Map<String, Object?> toVersionJson() => {
-        'slug': slug,
-        'name': name,
-        'source': source,
-        'male': male,
-        'female': female,
-        'iconsMonochrome': iconsMonochrome,
-        'groups': [for (final g in groups) g.toVersionJson()],
-      };
 }
 
 class SprawGroupDraft {
@@ -186,15 +177,6 @@ class SprawGroupDraft {
     );
   }
 
-  Map<String, Object?> toVersionJson() => {
-        'slug': slug,
-        'name': name,
-        'description': description,
-        'tags': tags,
-        'iconsMonochrome': iconsMonochrome,
-        'sortIndex': sortIndex,
-        'families': [for (final f in families) f.toVersionJson()],
-      };
 }
 
 class SprawFamilyDraft {
@@ -278,18 +260,6 @@ class SprawFamilyDraft {
     );
   }
 
-  Map<String, Object?> toVersionJson() => {
-        'slug': slug,
-        'name': name,
-        'tags': tags,
-        'fragment': fragment,
-        'fragmentAuthor': fragmentAuthor,
-        'requirements': requirements,
-        'notesForLeaders': notesForLeaders,
-        'iconsMonochrome': iconsMonochrome,
-        'sortIndex': sortIndex,
-        'spraws': [for (final s in spraws) s.toVersionJson()],
-      };
 }
 
 class SprawDraft {
@@ -407,20 +377,6 @@ class SprawDraft {
     }
   }
 
-  Map<String, Object?> toVersionJson() => {
-        'slug': slug,
-        'uniqName': uniqName,
-        'iconPath': iconPath,
-        'iconMonochrome': iconMonochrome,
-        'name': name,
-        'hiddenNames': hiddenNames,
-        'level': level,
-        'comment': comment,
-        'tasksAreExamples': tasksAreExamples,
-        'sortIndex': sortIndex,
-        'tasks': [for (final t in tasks) t.text],
-        'externalYaml': externalYaml,
-      };
 }
 
 class SprawTaskDraft {
@@ -441,13 +397,33 @@ class SprawTaskDraft {
 class SprawnosciDbFile {
   SprawnosciDbFile._();
 
-  static String versionOf(List<SprawBookDraft> books) {
-    final sorted = [...books]..sort((a, b) => a.slug.compareTo(b.slug));
-    final content = jsonEncode({
-      'schema': SprawnosciDb.schema,
-      'books': [for (final b in sorted) b.toVersionJson()],
-    });
-    return sha256.convert(utf8.encode(content)).toString().substring(0, 16);
+  /// Wersja bazy: skrót jej zawartości — struktury tabel i wszystkich
+  /// wierszy (bez tabeli z samą wersją). Zmienia się przy każdej zmianie,
+  /// która trafia do pliku: danych, schematu, importu czy normalizacji tekstu.
+  static String contentVersionOf(Database db) {
+    final content = StringBuffer();
+    void add(Object? value) => content.writeln(jsonEncode(value));
+
+    final tables = db.select(
+      "SELECT name, sql FROM sqlite_master "
+      "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name",
+    );
+    for (final table in tables) {
+      add([table['name'], table['sql']]);
+    }
+    for (final table in tables) {
+      final name = table['name'] as String;
+      if (name == 'sprawnosci_db_info') continue;
+      final sql = table['sql'] as String?;
+      if (sql == null || !sql.startsWith('CREATE TABLE')) continue;
+      for (final row in db.select('SELECT * FROM "$name" ORDER BY rowid')) {
+        add(row.values);
+      }
+    }
+    return sha256
+        .convert(utf8.encode(content.toString()))
+        .toString()
+        .substring(0, 16);
   }
 
   static String? versionIn(String path) {
@@ -468,8 +444,8 @@ class SprawnosciDbFile {
     }
   }
 
+  /// Buduje plik bazy pod [path] i zwraca jego wersję ([contentVersionOf]).
   static Future<String> build(List<SprawBookDraft> books, String path) async {
-    final version = versionOf(books);
     final file = File(path);
     if (file.existsSync()) file.deleteSync();
     file.parent.createSync(recursive: true);
@@ -571,13 +547,22 @@ class SprawnosciDbFile {
           b.insertAll(db.sprawTasks, taskRows);
           b.insertAll(db.sprawExternals, externalRows);
         });
-        await db.writeInfo(SprawnosciDb.versionKey, version);
       });
-      await db.customStatement('VACUUM');
     } finally {
       await db.close();
     }
 
-    return version;
+    final raw = sqlite3.open(path);
+    try {
+      final version = contentVersionOf(raw);
+      raw.execute(
+        'INSERT OR REPLACE INTO sprawnosci_db_info (key, value) VALUES (?, ?)',
+        [SprawnosciDb.versionKey, version],
+      );
+      raw.execute('VACUUM');
+      return version;
+    } finally {
+      raw.close();
+    }
   }
 }

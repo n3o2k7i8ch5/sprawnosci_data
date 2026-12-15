@@ -36,7 +36,18 @@ Future<void> main(List<String> args) async {
     books.add(SprawBookDraft.fromDir(bookDir));
   }
 
-  final expectedVersion = SprawnosciDbFile.versionOf(books);
+  // Wersja to skrót zawartości gotowej bazy, więc baza powstaje zawsze —
+  // a plik w repo jest podmieniany tylko, gdy zawartość się zmieniła.
+  const tmpPath = '$_outputDbPath.tmp';
+  stdout.writeln('\nBuilding $tmpPath...');
+  final String expectedVersion;
+  try {
+    expectedVersion = await SprawnosciDbFile.build(books, tmpPath);
+  } catch (_) {
+    if (File(tmpPath).existsSync()) File(tmpPath).deleteSync();
+    rethrow;
+  }
+
   final existingDbVersion = SprawnosciDbFile.versionIn(_outputDbPath);
   final versionFile = File(_outputVersionPath);
   final existingFileVersion = versionFile.existsSync()
@@ -46,14 +57,14 @@ Future<void> main(List<String> args) async {
   if (!force &&
       existingDbVersion == expectedVersion &&
       existingFileVersion == expectedVersion) {
+    File(tmpPath).deleteSync();
     stdout.writeln(
       '\n$_outputDbPath is already up-to-date (version $expectedVersion).',
     );
     return;
   }
 
-  stdout.writeln('\nBuilding $_outputDbPath (version $expectedVersion)...');
-  await SprawnosciDbFile.build(books, _outputDbPath);
+  File(tmpPath).renameSync(_outputDbPath);
   await versionFile.writeAsString('$expectedVersion\n', flush: true);
 
   _validate(_outputDbPath, expectedVersion);

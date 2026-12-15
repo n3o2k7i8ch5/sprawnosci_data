@@ -24,8 +24,9 @@ abstract class SprawnosciStore {
   /// (`searchableString`), w kolejności: nazwa → ukryte nazwy → zadania.
   Future<List<Spraw>> search(String bookSlug, String searchablePhrase);
 
-  /// Zwraca sprawności o poziomie >= [minLevel] lub poziomie 0.
-  Future<List<Spraw>> sprawsByMinLevel(int minLevel);
+  /// Zwraca sprawności o poziomie >= [minLevel] lub poziomie 0, w kolejności
+  /// drzewa (jak [allSpraws]).
+  List<Spraw> sprawsByMinLevel(int minLevel);
 }
 
 /// Implementacja [SprawnosciStore] oparta na SQLite / Drift.
@@ -89,8 +90,9 @@ class DriftSprawnosciStore implements SprawnosciStore {
         (db.select(db.sprawFamilies)
               ..orderBy([(t) => OrderingTerm.asc(t.sortIndex)]))
             .get(),
-        (db.select(db.spraws)
-              ..orderBy([(t) => OrderingTerm.asc(t.sortIndex)]))
+        // Po id: generator wstawia sprawności w głąb drzewa, więc kolejność
+        // id to kolejność drzewa (w rodzinie — to samo co sortIndex).
+        (db.select(db.spraws)..orderBy([(t) => OrderingTerm.asc(t.id)]))
             .get(),
         (db.select(db.sprawTasks)
               ..orderBy([(t) => OrderingTerm.asc(t.taskIndex)]))
@@ -259,7 +261,8 @@ class DriftSprawnosciStore implements SprawnosciStore {
 
     final results = await Future.wait([
       db.customSelect(
-        'SELECT id FROM spraws WHERE book_slug = ? AND instr(name_raw, ?) > 0',
+        'SELECT id FROM spraws WHERE book_slug = ? AND instr(name_raw, ?) > 0 '
+        'ORDER BY id',
         variables: [
           Variable.withString(bookSlug),
           Variable.withString(searchablePhrase),
@@ -267,7 +270,8 @@ class DriftSprawnosciStore implements SprawnosciStore {
         readsFrom: {db.spraws},
       ).get(),
       db.customSelect(
-        'SELECT id FROM spraws WHERE book_slug = ? AND instr(hidden_names_search, ?) > 0',
+        'SELECT id FROM spraws '
+        'WHERE book_slug = ? AND instr(hidden_names_search, ?) > 0 ORDER BY id',
         variables: [
           Variable.withString(bookSlug),
           Variable.withString(searchablePhrase),
@@ -277,7 +281,7 @@ class DriftSprawnosciStore implements SprawnosciStore {
       db.customSelect(
         'SELECT DISTINCT s.id FROM spraws s '
         'INNER JOIN spraw_tasks t ON t.spraw_id = s.id '
-        'WHERE s.book_slug = ? AND instr(t.text_raw, ?) > 0',
+        'WHERE s.book_slug = ? AND instr(t.text_raw, ?) > 0 ORDER BY s.id',
         variables: [
           Variable.withString(bookSlug),
           Variable.withString(searchablePhrase),
@@ -300,19 +304,10 @@ class DriftSprawnosciStore implements SprawnosciStore {
   }
 
   @override
-  Future<List<Spraw>> sprawsByMinLevel(int minLevel) async {
-    final db = _requireDb();
-    final rows = await db.customSelect(
-      'SELECT id FROM spraws WHERE level >= ? OR level = 0',
-      variables: [Variable.withInt(minLevel)],
-      readsFrom: {db.spraws},
-    ).get();
-    return [
-      for (final row in rows)
-        if (_sprawsById[row.read<int>('id')] != null)
-          _sprawsById[row.read<int>('id')]!,
-    ];
-  }
+  List<Spraw> sprawsByMinLevel(int minLevel) => [
+        for (final spraw in _allSpraws)
+          if (spraw.level >= minLevel || spraw.level == 0) spraw,
+      ];
 }
 
 List<String> _decodeStringList(String raw) =>

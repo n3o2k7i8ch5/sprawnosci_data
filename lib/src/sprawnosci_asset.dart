@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Źródło gotowego pliku bazy sprawności (`assets/sprawnosci.db`) i jej
@@ -17,15 +18,24 @@ class SprawnosciDbAsset {
   factory SprawnosciDbAsset.bundled({AssetBundle? bundle}) {
     final AssetBundle source = bundle ?? rootBundle;
     return SprawnosciDbAsset(
-      version: () async =>
-          (await source.loadString(bundledVersionPath, cache: false)).trim(),
-      load: () async =>
-          (await source.load(bundledDbPath)).buffer.asUint8List(),
+      version: () async {
+        // Bez pliku wersji zostaje dotychczasowa kopia bazy (o ile jest).
+        try {
+          return (await source.loadString(bundledVersionPath, cache: false))
+              .trim();
+        } on FlutterError {
+          return null;
+        }
+      },
+      load: () async {
+        final ByteData data = await source.load(bundledDbPath);
+        return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      },
     );
   }
 
   /// Baza z bajtów w pamięci (do testów).
-  factory SprawnosciDbAsset.fromBytes(Uint8List bytes, {String? version}) =>
+  factory SprawnosciDbAsset.fromBytes(Uint8List bytes, {required String version}) =>
       SprawnosciDbAsset(
         version: () async => version,
         load: () async => bytes,

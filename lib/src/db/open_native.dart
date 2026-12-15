@@ -21,19 +21,31 @@ Future<SprawnosciDb> openSprawnosciDb(
 
   final File file = File(path);
   final File versionFile = File('$path.version');
+  final bool exists = file.existsSync();
 
-  if (!skipUpdate) {
+  // Bez pliku kopiujemy zawsze — także przy [skipUpdate] — inaczej SQLite
+  // utworzyłby pustą bazę i katalog byłby pusty bez żadnego błędu.
+  if (!exists || !skipUpdate) {
     final String? version = await asset.version();
     final String? copied =
         versionFile.existsSync() ? versionFile.readAsStringSync().trim() : null;
-    if (forceUpdate ||
-        (version != null && (version != copied || !file.existsSync()))) {
+    if (!exists || forceUpdate || (version != null && version != copied)) {
       file.parent.createSync(recursive: true);
-      final File tmp = File('$path.tmp');
-      await tmp.writeAsBytes(await asset.load(), flush: true);
-      await tmp.rename(path);
+      // Osobny plik tymczasowy na każde kopiowanie: apka i wątek
+      // synchronizacji mogą kopiować jednocześnie.
+      final File tmp =
+          File('$path.${DateTime.now().microsecondsSinceEpoch}.tmp');
+      try {
+        await tmp.writeAsBytes(await asset.load(), flush: true);
+        await tmp.rename(path);
+      } catch (_) {
+        if (tmp.existsSync()) await tmp.delete();
+        rethrow;
+      }
       if (version != null) {
         await versionFile.writeAsString(version, flush: true);
+      } else if (versionFile.existsSync()) {
+        await versionFile.delete();
       }
       // Usuń stary katalog bazy Isara, jeśli został po poprzedniej wersji apki.
       final Directory legacyIsarDir =
