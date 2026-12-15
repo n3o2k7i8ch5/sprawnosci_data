@@ -50,118 +50,72 @@ assets/sprawnosci/
 
 ### Quick Start
 
-To import all sprawności books into the database:
+To rebuild the database from the YAMLs:
 
 ```bash
 make import_spraw_books
 ```
 
 This will:
-1. Clear existing data from the database
-2. Load all book directories from `assets/sprawnosci/`
-3. Import the complete hierarchy into Isar
-4. Display statistics about imported data
+1. Load all book directories from `assets/sprawnosci/` (except `common/`)
+2. Build a fresh SQLite file next to `assets/sprawnosci.db`
+3. Version it by its content (a hash of its schema and rows)
+4. Replace `assets/sprawnosci.db` and `assets/sprawnosci.version` only when that version changed
+5. Display statistics about the imported data
 
-### Manual Import
-
-You can also run the generator directly:
+To check that the committed database matches the YAMLs:
 
 ```bash
-# Use default database path (assets/sprawnosci_db.isar)
-dart run lib/sprawnosci/generator.dart
-
-# Specify custom database path
-dart run lib/sprawnosci/generator.dart path/to/custom.isar
+make check_spraw_books
 ```
 
 ### Import Process
 
-The import process uses the **importer pattern** for clean separation of concerns:
-
-1. **`SprawBookDBImporter.fromDir()`** - Loads a book and its hierarchy from filesystem
-2. **`importer.import(isar)`** - Saves the entire hierarchy to the Isar database
-
-Each importer class (`SprawBookDBImporter`, `SprawGroupDBImporter`, etc.) handles:
-- Loading data from YAML files
-- Building parent-child relationships
-- Computing unique names
-- Saving to the database
+1. **`SprawnosciYaml.read()`** / **`SprawBookDraft.fromDir()`** (`lib/src/tooling/sprawnosci_yaml.dart`) - reads every book and its hierarchy from the filesystem into drafts (computes unique names and search fields, validates `external.yaml`)
+2. **`SprawnosciDbFile.update()`** (`lib/src/tooling/sprawnosci_db_file.dart`) - writes the drafts to the Drift schema and versions the file (`BundledDbFile` from `harcapp_core`, shared with the song book)
 
 ### After Import
 
-The generator displays statistics:
+When the database changed, the generator displays statistics:
 
 ```
-=== Database Statistics ===
-Books:    7
-Groups:   81
-Families: 635
-Spraws:   1960
-Tasks:    8634
+Written assets/sprawnosci.db (4484.0 KB)
+Version:   5911ba71e5842af1
+Books:     7
+Groups:    81
+Families:  635
+Spraws:    1960
+Tasks:     8634
+Externals: 743
 ```
 
 ## Code Organization
 
-- **`models.dart`** - Clean Isar data models (no loading logic)
-- **`data_importer.dart`** - Importer classes that load from filesystem and save to database
-- **`generator.dart`** - CLI tool for importing sprawności data
-- **`utils.dart`** - Shared utilities (YAML reading, text processing)
+- **`lib/src/models.dart`** - plain domain models (no loading logic)
+- **`lib/src/db/`** - Drift schema and how the app (copy of the bundled file) or the web (in memory) opens it
+- **`lib/src/sprawnosci_store.dart`** - `SprawnosciStore`: the read API the app uses
+- **`lib/src/tooling/`** - YAML → drafts → database file (generator and tests only)
+- **`bin/generate_db.dart`** - CLI: `build` and `check`
 
 ## Querying Data
 
-### By Unique Name
+The app opens the store once and reads everything synchronously:
 
 ```dart
-final spraw = await isar.spraws
-    .where()
-    .uniqNameEqualTo('zhr_harc_c_sim_2023\$obozownictwo\$rozpalanie_ognia\$plomien_1')
-    .findFirst();
-```
+final store = DriftSprawnosciStore.bundled(path: '<documents>/sprawnosci.db');
+await store.open();
 
-### By Hierarchy
-
-```dart
-// Get all spraws in a book
-final book = await isar.sprawBooks
-    .where()
-    .slugEqualTo('zhp_harc_sim_2022')
-    .findFirst();
-    
-await book.groups.load();
-for (final group in book.groups) {
-  await group.families.load();
-  for (final family in group.families) {
-    await family.spraws.load();
-    // Process spraws...
-  }
-}
-```
-
-### By Level
-
-```dart
-// Find all level 1 spraws
-final level1Spraws = await isar.spraws
-    .where()
-    .levelEqualTo(1)
-    .findAll();
-```
-
-### Search by Name
-
-```dart
-// Case-insensitive search using nameRaw field
-final results = await isar.spraws
-    .where()
-    .nameRawContains('plomien')
-    .findAll();
+store.sprawByUniqName('zhr_harc_c_sim_2023\$obozownictwo\$rozpalanie_ognia\$plomien_1');
+store.bookBySlug('zhp_harc_sim_2022')?.allSpraws;  // book → group → family → spraw
+store.sprawsByMinLevel(2);                          // level >= 2 or level 0
+store.search('zhp_harc_sim_2022', 'płomień');       // name → hidden names → tasks
 ```
 
 ## Development
 
-### Regenerate Isar Schema
+### Regenerate Drift code
 
-After modifying models, regenerate the Isar schema:
+After modifying `lib/src/db/sprawnosci_db.dart`:
 
 ```bash
 make generate
@@ -180,5 +134,4 @@ make generate
 - The `common/` directory is excluded from imports (used for shared icons/resources)
 - Slugs are made unique per family by appending the level (e.g., `plomien_1`, `plomien_2`)
 - The same sprawność can appear in multiple books with different requirements
-- All text fields have corresponding `*Raw` fields for case-insensitive searching
-- The `uniqName` field is the only globally unique identifier across all books
+- Names and task texts have `*Raw` search forms (`searchableString`: lower case, no Polish diacritics)

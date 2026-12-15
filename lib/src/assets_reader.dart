@@ -1,7 +1,7 @@
 import 'package:yaml/yaml.dart';
 
-/// Sprawności read straight from this package's YAML assets (no Isar, so it
-/// also works on the web). Shared by HarcApp Web, which shows them, and its
+/// Sprawności read straight from this package's YAML assets (no database, so
+/// it also works without SQLite). Shared by HarcApp Web, which shows them, and its
 /// deploy-time page generator, which writes them as text for search engines —
 /// both must see the same books, order and content.
 

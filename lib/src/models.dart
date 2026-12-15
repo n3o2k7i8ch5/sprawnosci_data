@@ -1,257 +1,177 @@
-import 'dart:io';
-
-import 'package:isar_community/isar.dart';
 import 'package:yaml/yaml.dart';
 
-part 'models.g.dart';
-
-@collection
 class SprawBook {
-  Id id = Isar.autoIncrement;
+  final int id;
+  final String slug; // e.g. zhr_harc_c_sim_2023
+  final String name; // human readable
+  final String? source;
+  final bool male;
+  final bool female;
+  final bool? iconsMonochrome;
 
-  @Index(caseSensitive: false, unique: true)
-  late String slug; // e.g. zhr_harc_c_sim_2023
+  final List<SprawGroup> groups;
 
-  late String name; // human readable
-
-  String? source;
-
-  late bool male;
-
-  late bool female;
-
-  bool? iconsMonochrome;
-
-  @Backlink(to: 'sprawBook')
-  final groups = IsarLinks<SprawGroup>();
+  SprawBook({
+    required this.id,
+    required this.slug,
+    required this.name,
+    this.source,
+    required this.male,
+    required this.female,
+    this.iconsMonochrome,
+    List<SprawGroup>? groups,
+  }) : groups = groups ?? [];
 
   static const Map<String, String> _taskLabels = {
     'zhr_harc_c_sim_2023': 'Wymaganie',
     'zhr_harc_d_sim_2023': 'Wymaganie',
   };
 
-  @Ignore()
   String get taskLabel => _taskLabels[slug] ?? 'Zadanie';
 
-  @Ignore()
-  Iterable<Spraw> get allSpraws => groups.expand((g) => g.families.expand((f) => f.spraws));
+  Iterable<Spraw> get allSpraws =>
+      groups.expand((g) => g.families.expand((f) => f.spraws));
 
-  QueryBuilder<Spraw, String, QQueryOperations> allSprawUniqNamesQuery(Isar isar){
-    final prefix = '$slug${Spraw.uniqNameSepChar}';
-    return isar.spraws
-        .filter()
-        .uniqNameStartsWith(prefix)
-        .uniqNameProperty();
-  }
-
-  Future<List<String>> allSprawUniqNames(Isar isar) => allSprawUniqNamesQuery(isar).findAll();
-  List<String> allSprawUniqNamesSync(Isar isar) => allSprawUniqNamesQuery(isar).findAllSync();
-
+  List<String> get allSprawUniqNames =>
+      allSpraws.map((s) => s.uniqName).toList();
 }
 
-@collection
 class SprawGroup {
-  Id id = Isar.autoIncrement;
+  final int id;
+  final String slug; // e.g. obozownictwo_i_przyroda
+  final String name; // human readable
+  final String? description;
+  final List<String> tags;
+  final bool? iconsMonochrome;
+  final int sortIndex;
 
-  @Index(caseSensitive: false)
-  late String slug; // e.g. obozownictwo_i_przyroda
+  late final SprawBook sprawBook;
+  final List<SprawFamily> families;
 
-  late String name; // human readable
+  SprawGroup({
+    required this.id,
+    required this.slug,
+    required this.name,
+    this.description,
+    required this.tags,
+    this.iconsMonochrome,
+    required this.sortIndex,
+    List<SprawFamily>? families,
+  }) : families = families ?? [];
 
-  String? description;
-
-  late List<String> tags;
-
-  bool? iconsMonochrome;
-
-  final sprawBook = IsarLink<SprawBook>();
-
-  @Backlink(to: 'group')
-  final families = IsarLinks<SprawFamily>();
-  
-  @Index()
-  late int sortIndex;
-
-  @Ignore()
   Iterable<Spraw> get allSpraws => families.expand((f) => f.spraws);
 
-
-  QueryBuilder<Spraw, String, QQueryOperations> allSprawUniqNamesQuery(Isar isar){
-    final prefix = '${sprawBook.value!.slug}${Spraw.uniqNameSepChar}$slug${Spraw.uniqNameSepChar}';
-    return isar.spraws
-        .filter()
-        .uniqNameStartsWith(prefix)
-        .uniqNameProperty();
-  }
-
-  Future<List<String>> allSprawUniqNames(Isar isar) => allSprawUniqNamesQuery(isar).findAll();
-  List<String> allSprawUniqNamesSync(Isar isar) => allSprawUniqNamesQuery(isar).findAllSync();
-
+  List<String> get allSprawUniqNames =>
+      allSpraws.map((s) => s.uniqName).toList();
 }
 
-@collection
 class SprawFamily {
-  Id id = Isar.autoIncrement;
+  final int id;
+  final String slug; // e.g. rozpalanie_ognia
+  final String name;
+  final List<String> tags;
+  final String? fragment;
+  final String? fragmentAuthor;
+  final List<String> requirements;
+  final List<String> notesForLeaders;
+  final bool? iconsMonochrome;
+  final int sortIndex;
 
-  @Index(caseSensitive: false)
-  late String slug; // e.g. rozpalanie_ognia
+  late final SprawGroup group;
+  final List<Spraw> spraws;
 
-  late String name;
-
-  late List<String> tags;
-
-  String? fragment;
-
-  String? fragmentAuthor;
-
-  late List<String> requirements;
-  late List<String> notesForLeaders;
-
-  bool? iconsMonochrome;
-
-  final group = IsarLink<SprawGroup>();
-
-  @Backlink(to: 'family')
-  final spraws = IsarLinks<Spraw>();
-  
-  @Index()
-  late int sortIndex;
+  SprawFamily({
+    required this.id,
+    required this.slug,
+    required this.name,
+    required this.tags,
+    this.fragment,
+    this.fragmentAuthor,
+    required this.requirements,
+    required this.notesForLeaders,
+    this.iconsMonochrome,
+    required this.sortIndex,
+    List<Spraw>? spraws,
+  }) : spraws = spraws ?? [];
 }
 
-@collection
 class Spraw {
-  Id id = Isar.autoIncrement;
-
-  @Index(caseSensitive: false)
-  late String slug; // e.g. plomien (not unique, same spraw can be in multiple books)
-
   static const String uniqNameSepChar = '\$';
-  // Unique name: book_slug$group_slug$family_slug$spraw_slug
-  // Computed after loading via updateUniqName()
-  @Index(unique: true, caseSensitive: false)
-  late String uniqName;
 
-  void updateUniqName() {
-    final _family = family.value!;
-    final _group = _family.group.value!;
-    final _book = _group.sprawBook.value!;
+  final int id;
+  final String slug; // e.g. plomien_1 (not unique across books)
+  final String uniqName; // book_slug$group_slug$family_slug$spraw_slug
+  final String? iconPath;
+  final bool iconMonochrome;
+  final String name;
+  final String nameRaw;
+  final List<String> hiddenNames;
+  final int level;
+  final String? comment;
+  final bool tasksAreExamples;
+  final int sortIndex;
 
-    uniqName = '${_book.slug}${uniqNameSepChar}${_group.slug}${uniqNameSepChar}${_family.slug}${uniqNameSepChar}$slug';
-  }
+  late final SprawFamily family;
+  final List<SprawTask> tasks;
+  final SprawExternal? external;
 
-  void updateIconMonochrome(Map<String, dynamic> sprawData) {
-    final _family = family.value!;
-    final _group = _family.group.value!;
-    final _book = _group.sprawBook.value!;
+  Spraw({
+    required this.id,
+    required this.slug,
+    required this.uniqName,
+    this.iconPath,
+    required this.iconMonochrome,
+    required this.name,
+    required this.nameRaw,
+    required this.hiddenNames,
+    required this.level,
+    this.comment,
+    required this.tasksAreExamples,
+    required this.sortIndex,
+    List<SprawTask>? tasks,
+    this.external,
+  }) : tasks = tasks ?? [];
 
-    iconMonochrome = sprawData['iconMonochrome'] as bool? ??
-        _family.iconsMonochrome ??
-        _group.iconsMonochrome ??
-        _book.iconsMonochrome ??
-        false;
-  }
+  SprawBook get sprawBook => group.sprawBook;
 
-  // Relative path to the icon (from assets root), taken from icon.yaml -> link
-  String? iconPath;
-  late bool iconMonochrome;
-
-  late String name;
-  late String nameRaw;
-
-  late List<String> hiddenNames;
-  late List<String> hiddenNamesRaw;
-
-  @Index()
-  late int level;
-
-  String? comment;
-  String? commentRaw;
-
-  late bool tasksAreExamples;
-
-  final family = IsarLink<SprawFamily>();
-
-  @Backlink(to: 'spraw')
-  final tasks = IsarLinks<SprawTask>();
-  
-  @Index()
-  late int sortIndex;
-
-  final external = IsarLink<SprawExternal>();
-
-  // Convenience getters to access parent relationships
-  @Ignore()
-  SprawBook get sprawBook => group.sprawBook.value!;
-
-  @Ignore()
-  SprawGroup get group => family.value!.group.value!;
+  SprawGroup get group => family.group;
 }
 
-@collection
-@collection
 class SprawExternal {
-  Id id = Isar.autoIncrement;
+  final int id;
+  final String yamlContent;
+  late final Spraw spraw;
 
-  // Reference back to the Spraw this external data belongs to
-  final spraw = IsarLink<Spraw>();
+  Map<String, dynamic>? _cachedData;
 
-  // Store the raw YAML content
-  @Index()
-  late String yamlContent;
+  SprawExternal({required this.id, required this.yamlContent});
 
-  // Helper method to load from a file
-  static SprawExternal? fromFile(File file) {
-    try {
-      if (!file.existsSync()) return null;
-      
-      final content = file.readAsStringSync();
-      // Validate that it's valid YAML by trying to parse it
-      loadYaml(content);
-      
-      return SprawExternal()..yamlContent = content;
-    } catch (e) {
-      print('Error loading external.yaml: $e');
-      return null;
-    }
-  }
-
-  // Get the parsed YAML data as a map
-  @Ignore()
-  Map<String, dynamic> get data {
-    final yaml = loadYaml(yamlContent);
-    return Map<String, dynamic>.from(yaml);
-  }
-
+  Map<String, dynamic> get data =>
+      _cachedData ??= Map<String, dynamic>.from(loadYaml(yamlContent));
 }
 
-@collection
 class SprawTask {
-  Id id = Isar.autoIncrement;
-
   static const String uniqNameSepChar = '@';
-  // Unique name: book_slug$group_slug$family_slug$spraw_slug
-  // Computed after loading via updateUniqName()
-  @Index(unique: true, caseSensitive: false)
-  late String uniqName;
 
-  void updateUniqName() {
-    final _spraw = spraw.value!;
-    uniqName = '${_spraw.uniqName}${uniqNameSepChar}${index}';
-  }
+  final int id;
+  final String uniqName; // spraw.uniqName@index
+  final String text;
+  final String textRaw;
+  final int index;
 
-  late String text;
-  late String textRaw;
-  late int index;
+  late final Spraw spraw;
 
-  // Convenience getters to access parent relationships
-  @Ignore()
-  SprawBook get sprawBook => group.sprawBook.value!;
+  SprawTask({
+    required this.id,
+    required this.uniqName,
+    required this.text,
+    required this.textRaw,
+    required this.index,
+  });
 
-  @Ignore()
-  SprawGroup get group => family.group.value!;
+  SprawBook get sprawBook => group.sprawBook;
 
-  @Ignore()
-  SprawFamily get family => spraw.value!.family.value!;
+  SprawGroup get group => family.group;
 
-  final spraw = IsarLink<Spraw>();
+  SprawFamily get family => spraw.family;
 }
