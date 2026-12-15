@@ -17,6 +17,8 @@ Map _readYaml(File file) {
 }
 
 /// Natural sort comparator that extracts numbers after a given prefix and compares them numerically.
+/// Equal numbers (e.g. two `1@…` sprawności in one family) fall back to the
+/// whole name, so the order does not depend on the file system's listing.
 /// e.g., for prefix "group", "group2" vs "group11" will compare 2 vs 11.
 int _naturalSort(String a, String b, String prefix) {
   if (!a.startsWith(prefix)) {
@@ -33,8 +35,12 @@ int _naturalSort(String a, String b, String prefix) {
   final remainA = a.substring(prefix.length);
   final remainB = b.substring(prefix.length);
 
-  final numA = int.tryParse(RegExp(r'^\d+').firstMatch(remainA)?.group(0) ?? '');
-  final numB = int.tryParse(RegExp(r'^\d+').firstMatch(remainB)?.group(0) ?? '');
+  final numA = int.tryParse(
+    RegExp(r'^\d+').firstMatch(remainA)?.group(0) ?? '',
+  );
+  final numB = int.tryParse(
+    RegExp(r'^\d+').firstMatch(remainB)?.group(0) ?? '',
+  );
 
   if (numA == null) {
     throw FormatException(
@@ -47,7 +53,44 @@ int _naturalSort(String a, String b, String prefix) {
     );
   }
 
-  return numA.compareTo(numB);
+  final byNumber = numA.compareTo(numB);
+  return byNumber != 0 ? byNumber : a.compareTo(b);
+}
+
+/// All sprawności books read from the source tree, in a fixed order (by
+/// directory name) — what the generator writes to the database.
+class SprawnosciYaml {
+  /// Source tree, relative to the package root.
+  static const String root = 'assets/sprawnosci';
+
+  /// Shared icons and resources, not a book.
+  static const String _commonDir = 'common';
+
+  final List<SprawBookDraft> books;
+
+  const SprawnosciYaml(this.books);
+
+  /// Reads every book directory (one with `_data.yaml`) under [root] in
+  /// [packageRoot].
+  static SprawnosciYaml read(String packageRoot) {
+    final rootDir = Directory(p.join(packageRoot, root));
+    if (!rootDir.existsSync()) {
+      throw StateError(
+        'Sprawności root directory does not exist: ${rootDir.path}',
+      );
+    }
+    final bookDirs =
+        rootDir
+            .listSync()
+            .whereType<Directory>()
+            .where((d) => p.basename(d.path) != _commonDir)
+            .where((d) => File(p.join(d.path, '_data.yaml')).existsSync())
+            .toList()
+          ..sort((a, b) => p.basename(a.path).compareTo(p.basename(b.path)));
+    return SprawnosciYaml([
+      for (final dir in bookDirs) SprawBookDraft.fromDir(dir),
+    ]);
+  }
 }
 
 class SprawBookDraft {
@@ -79,14 +122,16 @@ class SprawBookDraft {
     final bookSlug = (data['slug'] ?? p.basename(dir.path)).toString();
     final bookIconsMonochrome = data['iconsMonochrome'] as bool?;
 
-    final groupDirs = dir
-        .listSync()
-        .whereType<Directory>()
-        .where((d) => p.basename(d.path).startsWith('group'))
-        .toList()
-      ..sort(
-        (a, b) => _naturalSort(p.basename(a.path), p.basename(b.path), 'group'),
-      );
+    final groupDirs =
+        dir
+            .listSync()
+            .whereType<Directory>()
+            .where((d) => p.basename(d.path).startsWith('group'))
+            .toList()
+          ..sort(
+            (a, b) =>
+                _naturalSort(p.basename(a.path), p.basename(b.path), 'group'),
+          );
 
     final groups = <SprawGroupDraft>[];
     for (int i = 0; i < groupDirs.length; i++) {
@@ -110,7 +155,6 @@ class SprawBookDraft {
       groups: groups,
     );
   }
-
 }
 
 class SprawGroupDraft {
@@ -147,15 +191,16 @@ class SprawGroupDraft {
     final groupSlug = data['slug'] as String;
     final groupIconsMonochrome = data['iconsMonochrome'] as bool?;
 
-    final familyDirs = dir
-        .listSync()
-        .whereType<Directory>()
-        .where((d) => p.basename(d.path).startsWith('family'))
-        .toList()
-      ..sort(
-        (a, b) =>
-            _naturalSort(p.basename(a.path), p.basename(b.path), 'family'),
-      );
+    final familyDirs =
+        dir
+            .listSync()
+            .whereType<Directory>()
+            .where((d) => p.basename(d.path).startsWith('family'))
+            .toList()
+          ..sort(
+            (a, b) =>
+                _naturalSort(p.basename(a.path), p.basename(b.path), 'family'),
+          );
 
     final families = <SprawFamilyDraft>[];
     for (int i = 0; i < familyDirs.length; i++) {
@@ -180,7 +225,6 @@ class SprawGroupDraft {
       families: families,
     );
   }
-
 }
 
 class SprawFamilyDraft {
@@ -224,14 +268,15 @@ class SprawFamilyDraft {
     final familySlug = data['slug'] as String;
     final familyIconsMonochrome = data['iconsMonochrome'] as bool?;
 
-    final sprawDirs = dir
-        .listSync()
-        .whereType<Directory>()
-        .where((d) => RegExp(r'^[0-9]+@').hasMatch(p.basename(d.path)))
-        .toList()
-      ..sort(
-        (a, b) => _naturalSort(p.basename(a.path), p.basename(b.path), ''),
-      );
+    final sprawDirs =
+        dir
+            .listSync()
+            .whereType<Directory>()
+            .where((d) => RegExp(r'^[0-9]+@').hasMatch(p.basename(d.path)))
+            .toList()
+          ..sort(
+            (a, b) => _naturalSort(p.basename(a.path), p.basename(b.path), ''),
+          );
 
     final spraws = <SprawDraft>[];
     for (int i = 0; i < sprawDirs.length; i++) {
@@ -263,7 +308,6 @@ class SprawFamilyDraft {
       spraws: spraws,
     );
   }
-
 }
 
 class SprawDraft {
@@ -316,9 +360,10 @@ class SprawDraft {
 
     final data = Map<String, dynamic>.from(_readYaml(dataFile));
 
-    final String? iconPath = iconLinkFile.existsSync()
-        ? 'packages/sprawnosci_data/assets/sprawnosci/${_readYaml(iconLinkFile)['link']}'
-        : iconFile.existsSync()
+    final String? iconPath =
+        iconLinkFile.existsSync()
+            ? 'packages/sprawnosci_data/assets/sprawnosci/${_readYaml(iconLinkFile)['link']}'
+            : iconFile.existsSync()
             ? 'packages/sprawnosci_data/${iconFile.path}'
             : null;
 
@@ -339,8 +384,7 @@ class SprawDraft {
           externalFile.existsSync() ? externalFile.readAsStringSync() : null;
       if (externalYaml != null) loadYaml(externalYaml);
 
-      final tasksList =
-          (data['tasks'] as List<dynamic>?)?.cast<String>() ?? [];
+      final tasksList = (data['tasks'] as List<dynamic>?)?.cast<String>() ?? [];
       final tasks = <SprawTaskDraft>[
         for (int i = 0; i < tasksList.length; i++)
           SprawTaskDraft(
@@ -355,7 +399,8 @@ class SprawDraft {
         slug: uniqueSlug,
         uniqName: uniqName,
         iconPath: iconPath,
-        iconMonochrome: (data['iconMonochrome'] as bool?) ??
+        iconMonochrome:
+            (data['iconMonochrome'] as bool?) ??
             inheritedIconsMonochrome ??
             false,
         name: name,
@@ -372,7 +417,6 @@ class SprawDraft {
       throw StateError('Error parsing spraw data in ${dir.path}: $e');
     }
   }
-
 }
 
 class SprawTaskDraft {

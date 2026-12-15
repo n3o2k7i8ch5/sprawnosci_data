@@ -15,7 +15,7 @@ generate:
 .PHONY: import_spraw_books
 import_spraw_books:
 	@echo "Importing all sprawnosci books -> assets/sprawnosci.db"
-	dart run bin/generate_db.dart
+	dart run bin/generate_db.dart build
 
 # Verify assets/sprawnosci.db matches the YAMLs
 .PHONY: check_spraw_books

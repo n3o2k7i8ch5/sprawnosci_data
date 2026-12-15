@@ -21,6 +21,7 @@ class SprawGroups extends Table {
   TextColumn get slug => text()();
   TextColumn get name => text()();
   TextColumn get description => text().nullable()();
+
   /// JSON-encoded `List<String>`.
   TextColumn get tags => text()();
   BoolColumn get iconsMonochrome => boolean().nullable()();
@@ -34,12 +35,15 @@ class SprawFamilies extends Table {
   IntColumn get groupId => integer().references(SprawGroups, #id)();
   TextColumn get slug => text()();
   TextColumn get name => text()();
+
   /// JSON-encoded `List<String>`.
   TextColumn get tags => text()();
   TextColumn get fragment => text().nullable()();
   TextColumn get fragmentAuthor => text().nullable()();
+
   /// JSON-encoded `List<String>`.
   TextColumn get requirements => text()();
+
   /// JSON-encoded `List<String>`.
   TextColumn get notesForLeaders => text()();
   BoolColumn get iconsMonochrome => boolean().nullable()();
@@ -57,6 +61,7 @@ class Spraws extends Table {
   BoolColumn get iconMonochrome => boolean()();
   TextColumn get name => text()();
   TextColumn get nameRaw => text()();
+
   /// JSON-encoded `List<String>`.
   TextColumn get hiddenNames => text()();
   IntColumn get level => integer()();

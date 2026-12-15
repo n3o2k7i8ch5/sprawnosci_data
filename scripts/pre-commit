@@ -15,20 +15,14 @@ fi
 
 echo "[sprawnosci_data] Staged changes touch data/import logic - rebuilding $GEN_DB..."
 
-OLD_HASH=""
-[ -f "$GEN_VER" ] && OLD_HASH=$(cat "$GEN_VER")
-
-if ! dart run bin/generate_db.dart; then
+# Build from the working tree (stage the YAML changes you commit). Always
+# stage the result: the database may have been rebuilt before the commit.
+if ! dart run bin/generate_db.dart build; then
     echo "[sprawnosci_data] ERROR: generator failed - aborting commit."
     exit 1
 fi
 
-NEW_HASH=$(cat "$GEN_VER")
-if [ "$OLD_HASH" != "$NEW_HASH" ]; then
-    git add "$GEN_DB" "$GEN_VER"
-    echo "[sprawnosci_data] Rebuilt and staged $GEN_DB ($NEW_HASH)"
-else
-    echo "[sprawnosci_data] $GEN_DB already up-to-date - nothing to stage"
-fi
+git add "$GEN_DB" "$GEN_VER"
+echo "[sprawnosci_data] $GEN_DB is up-to-date and staged ($(cat "$GEN_VER"))"
 
 exit 0

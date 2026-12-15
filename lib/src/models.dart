@@ -144,10 +144,7 @@ class SprawExternal {
 
   Map<String, dynamic>? _cachedData;
 
-  SprawExternal({
-    required this.id,
-    required this.yamlContent,
-  });
+  SprawExternal({required this.id, required this.yamlContent});
 
   Map<String, dynamic> get data =>
       _cachedData ??= Map<String, dynamic>.from(loadYaml(yamlContent));

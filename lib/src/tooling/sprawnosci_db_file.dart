@@ -23,14 +23,14 @@ class SprawnosciDbFile {
     infoTable: SprawnosciDb.infoTable,
   );
 
-  /// Builds the database from [books] and replaces the bundled file when its
+  /// Builds the database from [yaml] and replaces the bundled file when its
   /// content changed ([BundledDbFile.update]). Returns whether it did.
-  static Future<bool> update(List<SprawBookDraft> books, {bool force = false}) =>
-      bundled.update((path) => build(books, path), force: force);
+  static Future<bool> update(SprawnosciYaml yaml) =>
+      bundled.update((path) => build(yaml.books, path));
 
-  /// Whether the bundled file matches [books].
-  static Future<bool> isUpToDate(List<SprawBookDraft> books) =>
-      bundled.isUpToDate((path) => build(books, path));
+  /// Whether the bundled file matches [yaml].
+  static Future<bool> isUpToDate(SprawnosciYaml yaml) =>
+      bundled.isUpToDate((path) => build(yaml.books, path));
 
   /// Version stored in the database file at [path]; `null` when there is no
   /// such file or it is not this database.
@@ -51,7 +51,9 @@ class SprawnosciDbFile {
         final externalRows = <SprawExternalsCompanion>[];
 
         for (final book in books) {
-          final bookId = await db.into(db.sprawBooks).insert(
+          final bookId = await db
+              .into(db.sprawBooks)
+              .insert(
                 SprawBooksCompanion.insert(
                   slug: book.slug,
                   name: book.name,
@@ -63,7 +65,9 @@ class SprawnosciDbFile {
               );
 
           for (final group in book.groups) {
-            final groupId = await db.into(db.sprawGroups).insert(
+            final groupId = await db
+                .into(db.sprawGroups)
+                .insert(
                   SprawGroupsCompanion.insert(
                     bookId: bookId,
                     slug: group.slug,
@@ -76,7 +80,9 @@ class SprawnosciDbFile {
                 );
 
             for (final family in group.families) {
-              final familyId = await db.into(db.sprawFamilies).insert(
+              final familyId = await db
+                  .into(db.sprawFamilies)
+                  .insert(
                     SprawFamiliesCompanion.insert(
                       groupId: groupId,
                       slug: family.slug,
@@ -92,7 +98,9 @@ class SprawnosciDbFile {
                   );
 
               for (final spraw in family.spraws) {
-                final sprawId = await db.into(db.spraws).insert(
+                final sprawId = await db
+                    .into(db.spraws)
+                    .insert(
                       SprawsCompanion.insert(
                         familyId: familyId,
                         slug: spraw.slug,

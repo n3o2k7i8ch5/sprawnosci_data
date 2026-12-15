@@ -36,11 +36,12 @@ abstract class SprawnosciStore {
 
 /// [SprawnosciStore] reading a SQLite file through Drift (on the web: SQLite
 /// in WebAssembly). The file is built by `bin/generate_db.dart`; the store
-/// only reads it, once, at [open].
+/// reads it whole at [open] and closes the connection right away.
 class DriftSprawnosciStore implements SprawnosciStore {
   final Future<SprawnosciDb> Function() _openDb;
 
-  SprawnosciDb? _db;
+  bool _isOpen = false;
+  Future<void>? _opening;
   Map<String, SprawBook> _booksBySlug = const {};
   Map<String, Spraw> _sprawsByUniqName = const {};
   Map<String, SprawTask> _tasksByUniqName = const {};
@@ -56,33 +57,41 @@ class DriftSprawnosciStore implements SprawnosciStore {
       DriftSprawnosciStore.fromAsset(sprawnosciAsset(), path: path);
 
   /// The catalogue from [asset] (e.g. bytes in tests).
-  factory DriftSprawnosciStore.fromAsset(BundledDbAsset asset, {String? path}) =>
-      DriftSprawnosciStore(() => openSprawnosciDb(asset, path: path));
+  factory DriftSprawnosciStore.fromAsset(
+    BundledDbAsset asset, {
+    String? path,
+  }) => DriftSprawnosciStore(() => openSprawnosciDb(asset, path: path));
+
+  /// The copy at [path] made earlier by [DriftSprawnosciStore.bundled], without
+  /// touching the assets — for background isolates, which have no asset
+  /// bundle. [open] throws when there is no copy yet.
+  factory DriftSprawnosciStore.copy(String path) =>
+      DriftSprawnosciStore(() => openSprawnosciDbCopy(path));
 
   @override
-  bool get isOpen => _db != null;
+  bool get isOpen => _isOpen;
 
+  /// Concurrent calls share one load.
   @override
-  Future<void> open() async {
-    if (_db != null) return;
+  Future<void> open() {
+    if (_isOpen) return Future.value();
+    return _opening ??= _load().whenComplete(() => _opening = null);
+  }
 
+  Future<void> _load() async {
     final db = await _openDb();
     try {
       final results = await Future.wait([
         db.select(db.sprawBooks).get(),
         (db.select(db.sprawGroups)
-              ..orderBy([(t) => OrderingTerm.asc(t.sortIndex)]))
-            .get(),
+          ..orderBy([(t) => OrderingTerm.asc(t.sortIndex)])).get(),
         (db.select(db.sprawFamilies)
-              ..orderBy([(t) => OrderingTerm.asc(t.sortIndex)]))
-            .get(),
+          ..orderBy([(t) => OrderingTerm.asc(t.sortIndex)])).get(),
         // By id: the generator inserts depth-first, so id order is tree
         // order (within a family the same as sortIndex).
-        (db.select(db.spraws)..orderBy([(t) => OrderingTerm.asc(t.id)]))
-            .get(),
+        (db.select(db.spraws)..orderBy([(t) => OrderingTerm.asc(t.id)])).get(),
         (db.select(db.sprawTasks)
-              ..orderBy([(t) => OrderingTerm.asc(t.taskIndex)]))
-            .get(),
+          ..orderBy([(t) => OrderingTerm.asc(t.taskIndex)])).get(),
         db.select(db.sprawExternals).get(),
       ]);
 
@@ -204,23 +213,20 @@ class DriftSprawnosciStore implements SprawnosciStore {
       _searchableHiddenNames = searchableHiddenNames;
       _tasksByUniqName = tasksByUniqName;
       _allSpraws = allSpraws;
-      _db = db;
-    } catch (_) {
+      _isOpen = true;
+    } finally {
       await db.close();
-      rethrow;
     }
   }
 
   @override
   Future<void> close() async {
-    final db = _db;
-    _db = null;
+    _isOpen = false;
     _booksBySlug = const {};
     _sprawsByUniqName = const {};
     _searchableHiddenNames = const {};
     _tasksByUniqName = const {};
     _allSpraws = const [];
-    if (db != null) await db.close();
   }
 
   @override
@@ -228,9 +234,9 @@ class DriftSprawnosciStore implements SprawnosciStore {
 
   @override
   List<SprawBook> booksBySlugs(List<String> slugs) => [
-        for (final slug in slugs)
-          if (_booksBySlug[slug] != null) _booksBySlug[slug]!,
-      ];
+    for (final slug in slugs)
+      if (_booksBySlug[slug] != null) _booksBySlug[slug]!,
+  ];
 
   @override
   Spraw? sprawByUniqName(String uniqName) => _sprawsByUniqName[uniqName];
@@ -248,11 +254,15 @@ class DriftSprawnosciStore implements SprawnosciStore {
     if (query.isEmpty) return spraws;
 
     final byName = spraws.where((s) => s.nameRaw.contains(query)).toSet();
-    final byHiddenName = spraws
-        .where((s) => !byName.contains(s))
-        .where((s) =>
-            _searchableHiddenNames[s]!.any((name) => name.contains(query)))
-        .toSet();
+    final byHiddenName =
+        spraws
+            .where((s) => !byName.contains(s))
+            .where(
+              (s) => _searchableHiddenNames[s]!.any(
+                (name) => name.contains(query),
+              ),
+            )
+            .toSet();
     final byTask = spraws
         .where((s) => !byName.contains(s) && !byHiddenName.contains(s))
         .where((s) => s.tasks.any((t) => t.textRaw.contains(query)));
@@ -261,9 +271,9 @@ class DriftSprawnosciStore implements SprawnosciStore {
 
   @override
   List<Spraw> sprawsByMinLevel(int minLevel) => [
-        for (final spraw in _allSpraws)
-          if (spraw.level >= minLevel || spraw.level == 0) spraw,
-      ];
+    for (final spraw in _allSpraws)
+      if (spraw.level >= minLevel || spraw.level == 0) spraw,
+  ];
 }
 
 List<String> _decodeStringList(String raw) =>

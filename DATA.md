@@ -71,20 +71,22 @@ make check_spraw_books
 
 ### Import Process
 
-1. **`SprawBookDraft.fromDir()`** (`lib/src/tooling/sprawnosci_yaml.dart`) - reads a book and its hierarchy from the filesystem into drafts (computes unique names and search fields, validates `external.yaml`)
+1. **`SprawnosciYaml.read()`** / **`SprawBookDraft.fromDir()`** (`lib/src/tooling/sprawnosci_yaml.dart`) - reads every book and its hierarchy from the filesystem into drafts (computes unique names and search fields, validates `external.yaml`)
 2. **`SprawnosciDbFile.update()`** (`lib/src/tooling/sprawnosci_db_file.dart`) - writes the drafts to the Drift schema and versions the file (`BundledDbFile` from `harcapp_core`, shared with the song book)
 
 ### After Import
 
-The generator displays statistics:
+When the database changed, the generator displays statistics:
 
 ```
-=== Database Statistics ===
-Books:    7
-Groups:   81
-Families: 635
-Spraws:   1960
-Tasks:    8634
+Written assets/sprawnosci.db (4484.0 KB)
+Version:   5911ba71e5842af1
+Books:     7
+Groups:    81
+Families:  635
+Spraws:    1960
+Tasks:     8634
+Externals: 743
 ```
 
 ## Code Organization
@@ -93,7 +95,7 @@ Tasks:    8634
 - **`lib/src/db/`** - Drift schema and how the app (copy of the bundled file) or the web (in memory) opens it
 - **`lib/src/sprawnosci_store.dart`** - `SprawnosciStore`: the read API the app uses
 - **`lib/src/tooling/`** - YAML → drafts → database file (generator and tests only)
-- **`bin/generate_db.dart`** - CLI: `build` (default) and `check`
+- **`bin/generate_db.dart`** - CLI: `build` and `check`
 
 ## Querying Data
 

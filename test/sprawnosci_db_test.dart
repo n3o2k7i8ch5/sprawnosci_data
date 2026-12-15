@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:path/path.dart' as p;
+import 'package:sprawnosci_data/src/db/open_native.dart';
 import 'package:sprawnosci_data/src/models.dart';
 import 'package:sprawnosci_data/src/sprawnosci_asset.dart';
 import 'package:sprawnosci_data/src/sprawnosci_store.dart';
@@ -13,6 +15,8 @@ void main() {
 
   late Directory tempDir;
   late DriftSprawnosciStore store;
+
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
   setUpAll(() async {
     tempDir = Directory.systemTemp.createTempSync('sprawnosci_test_');
@@ -31,13 +35,15 @@ void main() {
     tempDir.deleteSync(recursive: true);
   });
 
-  test('the bundled database matches the YAMLs (else: dart run bin/generate_db.dart)', () async {
-    final books = [
-      for (final dir in Directory('assets/sprawnosci').listSync().whereType<Directory>())
-        if (File(p.join(dir.path, '_data.yaml')).existsSync()) SprawBookDraft.fromDir(dir),
-    ]..sort((a, b) => a.slug.compareTo(b.slug));
-    expect(await SprawnosciDbFile.isUpToDate(books), isTrue);
-  });
+  test(
+    'the bundled database matches the YAMLs (else: dart run bin/generate_db.dart build)',
+    () async {
+      expect(
+        await SprawnosciDbFile.isUpToDate(SprawnosciYaml.read('.')),
+        isTrue,
+      );
+    },
+  );
 
   test('opens the whole tree with lookups and back references', () {
     final sprawBook = store.bookBySlug(book)!;
@@ -48,7 +54,8 @@ void main() {
     expect(spraw.sprawBook, same(sprawBook));
     expect(spraw.family.group, same(spraw.group));
 
-    final task = store.allSpraws.firstWhere((s) => s.tasks.isNotEmpty).tasks.first;
+    final task =
+        store.allSpraws.firstWhere((s) => s.tasks.isNotEmpty).tasks.first;
     expect(store.taskByUniqName(task.uniqName), same(task));
 
     final withExternal = store.allSpraws.firstWhere((s) => s.external != null);
@@ -94,21 +101,35 @@ void main() {
     });
 
     test('ignores case and Polish diacritics, without duplicates', () {
-      final spraw = inBook().firstWhere((s) => s.name.contains(RegExp('[ąćęłńóśźż]')));
-      final results = store.search(book, spraw.name.toUpperCase().replaceAll('Ł', 'L'));
+      final spraw = inBook().firstWhere(
+        (s) => s.name.contains(RegExp('[ąćęłńóśźż]')),
+      );
+      final results = store.search(
+        book,
+        spraw.name.toUpperCase().replaceAll('Ł', 'L'),
+      );
       expect(results, contains(spraw));
       expect(results.toSet().length, results.length);
     });
 
-    test('name matches first, then hidden names, then tasks, each in tree order', () {
-      final results = store.search(book, 'a');
-      final position = {for (final (i, s) in inBook().indexed) s: i};
-      final byName = results.takeWhile((s) => s.nameRaw.contains('a')).toList();
-      expect(byName, isNotEmpty);
-      expect(byName.map((s) => position[s]!).toList(),
-          [...byName.map((s) => position[s]!)]..sort());
-      expect(results.skip(byName.length).where((s) => s.nameRaw.contains('a')), isEmpty);
-    });
+    test(
+      'name matches first, then hidden names, then tasks, each in tree order',
+      () {
+        final results = store.search(book, 'a');
+        final position = {for (final (i, s) in inBook().indexed) s: i};
+        final byName =
+            results.takeWhile((s) => s.nameRaw.contains('a')).toList();
+        expect(byName, isNotEmpty);
+        expect(
+          byName.map((s) => position[s]!).toList(),
+          [...byName.map((s) => position[s]!)]..sort(),
+        );
+        expect(
+          results.skip(byName.length).where((s) => s.nameRaw.contains('a')),
+          isEmpty,
+        );
+      },
+    );
 
     test('finds a sprawność by a hidden name', () {
       final spraw = store.allSpraws.firstWhere((s) => s.hiddenNames.isNotEmpty);
@@ -119,9 +140,50 @@ void main() {
     });
   });
 
+  group('opening', () {
+    BundledDbAsset asset() => BundledDbAsset.fromBytes(
+      File(bundled.dbPath).readAsBytesSync(),
+      version: 'v',
+    );
+
+    test('concurrent opens share one load', () async {
+      var opens = 0;
+      final path = p.join(tempDir.path, 'concurrent.db');
+      final shared = DriftSprawnosciStore(() {
+        opens++;
+        return openSprawnosciDb(asset(), path: path);
+      });
+      await Future.wait([shared.open(), shared.open()]);
+      expect(opens, 1);
+      expect(shared.allSpraws, isNotEmpty);
+      await shared.close();
+    });
+
+    test(
+      'a copy opens without the asset; a missing copy throws, creating nothing',
+      () async {
+        final path = p.join(tempDir.path, 'copy.db');
+        final missing = DriftSprawnosciStore.copy(path);
+        await expectLater(missing.open(), throwsA(isA<FileSystemException>()));
+        expect(File(path).existsSync(), isFalse);
+
+        final app = DriftSprawnosciStore.fromAsset(asset(), path: path);
+        await app.open();
+        final copy = DriftSprawnosciStore.copy(path);
+        await copy.open();
+        expect(copy.allSpraws.length, app.allSpraws.length);
+        await app.close();
+        await copy.close();
+      },
+    );
+  });
+
   test('a closed store answers empty', () async {
     final closed = DriftSprawnosciStore.fromAsset(
-      BundledDbAsset.fromBytes(File(bundled.dbPath).readAsBytesSync(), version: 'v'),
+      BundledDbAsset.fromBytes(
+        File(bundled.dbPath).readAsBytesSync(),
+        version: 'v',
+      ),
       path: p.join(tempDir.path, 'closed.db'),
     );
     expect(closed.isOpen, isFalse);
